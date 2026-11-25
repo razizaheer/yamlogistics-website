@@ -19,7 +19,7 @@
     var root = c.root ? document.querySelector(c.root) : null;
     if (!c.root) { var i = document.querySelector('main input'); root = i && (i.closest('div[style*="overflow-x"]') || i.parentElement); }
     if (!root || !root.parentNode) return false;
-    var row = document.createElement('div'); row.style.cssText = 'display:flex;justify-content:flex-end;margin:0 0 10px';
+    var row = document.createElement('div'); row.setAttribute('data-ext', '1'); row.style.cssText = 'display:flex;justify-content:flex-end;margin:0 0 10px';
     row.innerHTML = '<button type="button" id="ck-clear" style="border:1px solid #F3C5C5;background:#FDECEC;color:#B91C1C;border-radius:999px;padding:9px 16px;font:600 14px Geist,system-ui,sans-serif;cursor:pointer">✕ Clear form</button>';
     root.parentNode.insertBefore(row, root);
     row.firstChild.addEventListener('click', function () {

@@ -77,10 +77,13 @@
     H += '<div style="margin-top:14px"><a class="fc-btn" href="https://wa.me/message/E6TS54HPVZHVH1" target="_blank" rel="noopener" style="display:inline-block;background:#25D366;color:#073B1B;border-radius:999px;padding:12px 20px;font-weight:700;text-decoration:none">Get a live quote from YAM on WhatsApp</a></div>';
     el('fc-out').innerHTML = H;
   }
-  function all() { inputs(); calc(); }
+  function all() { inputs(); shownCur = cur(); calc(); }
   el('fc-tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) { S.tab = b.dataset.t; save(); all(); } });
   root.addEventListener('input', function (e) { var k = e.target.dataset.v; if (!k) return; S.v[k] = e.target.value; save(); if (k === 'cur') { /* labels use the code; refresh without losing focus */ calc(); } else calc(); });
-  root.addEventListener('change', function (e) { var k = e.target.dataset.v; if (k === 'ct') { S.v.ct = e.target.value; save(); calc(); } if (k === 'cur') { inputsKeep(); } });
+  root.addEventListener('change', function (e) { var k = e.target.dataset.v; if (k === 'ct') { S.v.ct = e.target.value; save(); calc(); } if (k === 'cur') { curLabels(); } });
+  // currency change: rewrite the "(USD)" in the labels in place, so the box the person taps next is not rebuilt under their finger
+  var shownCur = cur();
+  function curLabels() { var c = cur(); if (c === shownCur) return; [].forEach.call(D.querySelectorAll('#fc-in .fc-l'), function (l) { l.textContent = l.textContent.split('(' + shownCur + ')').join('(' + c + ')'); }); shownCur = c; calc(); }
   function inputsKeep() { var a = D.activeElement && D.activeElement.id; inputs(); calc(); if (a && el(a)) el(a).focus(); }
   window.CK_FC = function () { return last; };
   all();

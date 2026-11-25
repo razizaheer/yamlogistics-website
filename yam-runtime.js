@@ -104,7 +104,8 @@
     for (const a of Array.from(to.attributes)) if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
     if (from.tagName === 'INPUT' || from.tagName === 'TEXTAREA') { if (document.activeElement !== from && to.hasAttribute('value')) from.value = to.getAttribute('value'); return; }
     if (from.tagName === 'VIDEO' || from.tagName === 'svg' || from.tagName === 'SVG') return;
-    const a = Array.from(from.childNodes), b = Array.from(to.childNodes);
+    // nodes other scripts add inside a rendered area (e.g. the Clear form button) carry data-ext: leave them alone
+    const a = Array.from(from.childNodes).filter((n) => !(n.nodeType === 1 && n.hasAttribute('data-ext'))), b = Array.from(to.childNodes);
     for (let i = 0; i < b.length; i++) { if (i < a.length) morph(a[i], b[i]); else from.appendChild(b[i].cloneNode(true)); }
     for (let i = b.length; i < a.length; i++) a[i].remove();
   }

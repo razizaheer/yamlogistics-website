@@ -409,13 +409,13 @@ function ecb(){return fetch('https://api.frankfurter.dev/v1/latest?base=INR&symb
 er().catch(function(){return ecb()}).catch(function(){var el=document.getElementById('fx');if(el)el.style.display='none'});
 })();
 </script>
-<script src="i18n/tr-core.js"></script><script src="i18n/hi.js?v=10"></script><script>YAM_TR_OBSERVE(document.querySelector('main'))</script><script src="yam-runtime.js"></script>
+<script src="i18n/tr-core.js"></script><script src="i18n/hi.js?v=10"></script><script>YAM_TR_OBSERVE(document.querySelector('main'))</script><script src="yam-runtime.js?v=2"></script>
 <script>
 
 (function(){const DCLogic=YAMDC.DCLogic;class Component extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { unit: 'cm', divisor: 6000, rows: [{ l: '120', w: '80', h: '100', pcs: '2', kg: '150' }] };
+    this.state = { unit: 'cm', divisor: 6000, rows: [{ l: '', w: '', h: '', pcs: '', kg: '' }] };
   }
   setField(i, k, e) {
     const v = e && e.target ? e.target.value : e;
@@ -429,7 +429,7 @@ er().catch(function(){return ecb()}).catch(function(){var el=document.getElement
     const fmt = (n, d) => n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
     let cbm = 0, vol = 0, gross = 0, pcs = 0;
     const out = rows.map((r, i) => {
-      const L = num(r.l) * toCm, W = num(r.w) * toCm, H = num(r.h) * toCm, P = Math.floor(num(r.pcs)), K = num(r.kg);
+      const L = num(r.l) * toCm, W = num(r.w) * toCm, H = num(r.h) * toCm, P = String(r.pcs == null ? '' : r.pcs).trim() === '' ? 1 : Math.floor(num(r.pcs)), K = num(r.kg);
       const cm3 = L * W * H * P;
       const rc = cm3 / 1e6, rv = cm3 / divisor, rg = K * P;
       cbm += rc; vol += rv; gross += rg; pcs += P;
@@ -458,7 +458,7 @@ er().catch(function(){return ecb()}).catch(function(){var el=document.getElement
       rows: out, unitLabel: unit,
       units: [['cm', 'Centimetres'], ['in', 'Inches']].map(([id, label]) => ({ label, on: String(unit === id), style: pill(unit === id), pick: () => this.setState({ unit: id }) })),
       divisors: [[6000, '÷6000 Air'], [5000, '÷5000 Courier']].map(([id, label]) => ({ label, on: String(divisor === id), style: pill(divisor === id), pick: () => this.setState({ divisor: id }) })),
-      addRow: () => this.setState({ rows: rows.concat([{ l: '', w: '', h: '', pcs: '1', kg: '' }]) }),
+      addRow: () => this.setState({ rows: rows.concat([{ l: '', w: '', h: '', pcs: '', kg: '' }]) }),
       reset: () => this.setState({ rows: [{ l: '', w: '', h: '', pcs: '1', kg: '' }] }),
       chargeable: fmt(roundHalf, 1), basis,
       volTotal: fmt(vol, 1), grossTotal: fmt(gross, 1),
@@ -480,6 +480,6 @@ er().catch(function(){return ecb()}).catch(function(){var el=document.getElement
 </script>
 
 <script src="yam-print.js?v=2" defer></script>
-<script src="ck-disclaimer.js?v=2" defer></script><script src="ck-clear.js?v=1" defer></script>
+<script src="ck-disclaimer.js?v=2" defer></script><script src="ck-clear.js?v=2" defer></script>
 </body>
 </html>
