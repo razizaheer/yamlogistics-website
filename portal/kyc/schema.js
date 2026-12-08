@@ -157,7 +157,7 @@
     var prem = (S.addr && S.addr.premises) || '';
     if (prem === 'rented') {
       add(P, 'prem_rent', 'Rent / lease agreement', 'Current and signed, showing the business address and the lease period.', true);
-      add(P, 'prem_owner', 'Landlord\'s ownership proof or utility bill', 'Property tax receipt or electricity bill in the landlord\'s name. Helpful, not compulsory.', false);
+      add(P, 'prem_owner', 'Landlord\'s ownership proof (utility bill in the landlord\'s name)', 'Latest electricity, water or gas bill, or property tax receipt, in the landlord\'s name for this property.', true);
       add(P, 'prem_noc', 'NOC from the landlord to use the premises as business address', 'Only if the lease does not already allow business use.', 'if');
     } else if (prem === 'owned') {
       add(P, 'prem_own', 'Proof of ownership of the premises', 'Any one: sale deed, property tax receipt, or latest electricity bill in the entity\'s name.', true);
