@@ -117,11 +117,12 @@
   function rTrade() {
     return '<h1>Tell us about your trade</h1><p class="lead">A few details about what you ship, so we can serve you well.</p>' +
       '<div class="card"><div class="grid g2">' + fld('trade.hs', 'Main HS codes / products', { help: 'e.g. 8481 valves, 3907 polymers', area: true, req: true }) + fld('trade.countries', 'Main countries you trade with', { area: true, req: true }) + '</div>' +
+      (isExp() ? '<h2>How do you export, GST-wise?</h2><p class="hint">This decides whether we need your LUT copy.</p>' + chips('trade.exportGst', [{ id: 'lut', label: 'Under LUT (without paying IGST)' }, { id: 'refund', label: 'Pay IGST and claim GST refund only' }, { id: 'both', label: 'Both (LUT and IGST refund)' }], false) + (UI.errors['trade.exportGst'] ? '<div class="hint err">' + esc(UI.errors['trade.exportGst']) + '</div>' : '') : '') +
       '<h2>Ports you usually use</h2>' + chips('trade.ports', CFG.ports, true) + '<h2>Mode of transport</h2>' + chips('trade.modes', YS.MODES, true) +
       '<div class="grid g3" style="margin-top:14px">' + fld('trade.volume', 'Expected shipments per month', { inputmode: 'numeric' }) + fld('trade.value', 'Expected annual trade value', { select: YS.TURNOVER }) + fld('trade.incoterm', 'Usual Incoterm', { select: YS.INCOTERMS }) + '</div>' +
       '<div style="margin-top:12px">' + fld('trade.heard', 'How did you hear about us?', { select: YS.HEARD }) + '</div></div>';
   }
-  function cTrade() { var e = {}; if (!(S.trade.hs || '').trim()) e['trade.hs'] = 'Required'; if (!(S.trade.countries || '').trim()) e['trade.countries'] = 'Required'; return e; }
+  function cTrade() { var e = {}; if (!(S.trade.hs || '').trim()) e['trade.hs'] = 'Required'; if (!(S.trade.countries || '').trim()) e['trade.countries'] = 'Required'; if (isExp() && !S.trade.exportGst) e['trade.exportGst'] = 'Please choose how you export.'; return e; }
 
   /* ---- step 2 ---- */
   function verifyRow(key, label, canLive) {

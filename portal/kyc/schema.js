@@ -44,7 +44,6 @@
   var SCHEMES = [
     { id: 'epcg', label: 'EPCG (Export Promotion Capital Goods)' },
     { id: 'aa', label: 'Advance Authorisation / DFIA' },
-    { id: 'lut', label: 'Exports under LUT (without IGST payment)', only: 'export' },
     { id: 'aeo', label: 'AEO status' },
     { id: 'sez', label: 'SEZ / EOU / STPI / FTWZ unit' },
     { id: 'deferred', label: 'Deferred duty payment (Manufacturer / Eligible importer)', only: 'import' },
@@ -149,7 +148,8 @@
     }
 
     add(R, 'udyam', 'Udyam / MSME certificate', 'Optional. Upload if you are registered.', false);
-    if (isExp) add(R, 'lut_ack', 'LUT acknowledgement (Form GST RFD-11), current year', 'Optional. Upload if you export under Letter of Undertaking.', false);
+    var gstMode = S.trade && S.trade.exportGst; // 'lut' | 'refund' | 'both'
+    if (isExp && (gstMode === 'lut' || gstMode === 'both')) add(R, 'lut_ack', 'LUT copy - acknowledgement of Form GST RFD-11, current financial year', 'Required because you export under LUT. Upload the filed LUT with its ARN / acknowledgement.', true);
 
     add(B, 'cheque', 'Cancelled cheque (or bank letter confirming the account)', 'Name of the account holder and account number must be visible.', true);
 
