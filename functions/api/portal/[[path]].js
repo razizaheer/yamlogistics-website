@@ -110,6 +110,12 @@ async function admin(env, req, path) {
     await db.prepare('UPDATE clients SET kyc_status=? WHERE id=?').bind(st, c.id).run();
     return J({ ok: true, username: user, status: st });
   }
+  if (path === '/admin/mailtest') { // diagnostic: tries to send one small email and reports exactly what the mail service answered
+    const to = clip(b.to, 160) || env.MAIL_TO || ''; const from = env.MAIL_FROM || env.ALERT_FROM || 'YAM Onboarding <onboarding@yamlogistics.com>';
+    if (!env.RESEND_API_KEY) return J({ ok: false, message: 'No RESEND_API_KEY set.' });
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject: 'YAM portal mail test', text: 'This is a test message from the YAM client portal.' }) });
+    return J({ ok: r.ok, status: r.status, from: from.replace(/.*</, '').replace(/>.*/, ''), detail: (await r.text()).slice(0, 300) });
+  }
   if (path === '/admin/files') { // signed one-hour download links for a client's submitted KYC files
     const row = await db.prepare('SELECT kyc_ref FROM clients WHERE id=?').bind(c.id).first();
     if (!row || !row.kyc_ref || !env.UPLOADS || !env.SIGNING_SECRET) return J({ ok: false, message: 'No stored submission for this client.' }, 404);
