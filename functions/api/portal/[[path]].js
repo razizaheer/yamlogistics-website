@@ -79,6 +79,8 @@ export async function onRequest({ request: req, env }) {
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function hmac(secret, msg) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return b64u(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))); }
 
+function fromAddr(env) { const m = String(env.MAIL_FROM || env.ALERT_FROM || '').match(/[^<>\s"']+@[^<>\s"']+/); return 'YAM Logistics <' + (m ? m[0] : 'onboarding@yamlogistics.com') + '>'; }
+
 async function admin(env, req, path) {
   const db = env.DB;
   if (req.method === 'GET' && path === '/admin/clients') {
@@ -111,7 +113,7 @@ async function admin(env, req, path) {
     return J({ ok: true, username: user, status: st });
   }
   if (path === '/admin/mailtest') { // diagnostic: tries to send one small email and reports exactly what the mail service answered
-    const to = clip(b.to, 160) || env.MAIL_TO || ''; const from = env.MAIL_FROM || env.ALERT_FROM || 'YAM Onboarding <onboarding@yamlogistics.com>';
+    const to = clip(b.to, 160) || env.MAIL_TO || ''; const from = fromAddr(env);
     if (!env.RESEND_API_KEY) return J({ ok: false, message: 'No RESEND_API_KEY set.' });
     const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject: 'YAM portal mail test', text: 'This is a test message from the YAM client portal.' }) });
     return J({ ok: r.ok, status: r.status, from: from.replace(/.*</, '').replace(/>.*/, ''), detail: (await r.text()).slice(0, 300) });

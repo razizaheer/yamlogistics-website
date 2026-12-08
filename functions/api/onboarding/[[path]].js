@@ -59,8 +59,9 @@ async function limited(env, key, max, windowSec) {
 
 /* ---------- email ---------- */
 const toB64 = (u8) => { let s = ''; const c = 0x8000; for (let i = 0; i < u8.length; i += c) s += String.fromCharCode.apply(null, u8.subarray(i, i + c)); return btoa(s); };
+function fromAddr(env) { const m = String(env.MAIL_FROM || env.ALERT_FROM || '').match(/[^<>\s"']+@[^<>\s"']+/); return 'YAM Logistics <' + (m ? m[0] : 'onboarding@yamlogistics.com') + '>'; }
 async function sendMail(env, { to, subject, html, text, attachments = [], replyTo }) {
-  const from = env.MAIL_FROM || env.ALERT_FROM || 'YAM Onboarding <onboarding@yamlogistics.com>';
+  const from = fromAddr(env);
   if (env.RESEND_API_KEY) {
     const body = { from, to: Array.isArray(to) ? to : [to], subject, html, text, reply_to: replyTo, attachments: attachments.map((a) => ({ filename: a.filename, content: toB64(a.bytes) })) };
     const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify(body) });
