@@ -50,7 +50,7 @@ function topBar(url) {
   let done = false;
   return [
     ['.links > a.nb4', { element(el) { el.remove(); } }],
-    ['.links > a.btn-o', { element(el) { if (done) return; done = true; el.after('<a href="/' + (lg === 'en' ? '' : lg + '/') + 'my-shipments.html" class="btn-o">★ ' + MYSHIP[lg] + '</a>', { html: true }); } }]
+    ['.links > a.btn-o', { element(el) { if (done) return; done = true; el.after('<a href="/' + (lg === 'en' ? '' : lg + '/') + 'my-shipments.html" class="btn-o">★ ' + MYSHIP[lg] + '</a><a href="/portal/" class="btn-o" rel="nofollow">\uD83D\uDD12 Client Login</a>', { html: true }); } }]
   ];
 }
 
