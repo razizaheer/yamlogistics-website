@@ -8,6 +8,7 @@
  *  POST /api/portal/admin/create     {name, username?, email?, phone?}  -> returns the temporary password once
  *  POST /api/portal/admin/reset      {username}                         -> new temporary password once
  *  POST /api/portal/admin/disable    {username, disabled:true|false}
+ *  POST /api/portal/admin/status     {username, status}   POST /api/portal/admin/files {username} -> signed links
  */
 import * as A from '../../_lib/auth.js';
 
@@ -75,6 +76,9 @@ export async function onRequest({ request: req, env }) {
   }
 }
 
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function hmac(secret, msg) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return b64u(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))); }
+
 async function admin(env, req, path) {
   const db = env.DB;
   if (req.method === 'GET' && path === '/admin/clients') {
@@ -100,6 +104,19 @@ async function admin(env, req, path) {
     await db.batch([db.prepare('UPDATE clients SET pw_hash=?, pw_salt=?, must_change=1 WHERE id=?').bind(hash, salt, c.id), db.prepare('DELETE FROM sessions WHERE client_id=?').bind(c.id)]);
     await A.clearLimit(db, 'lu:' + user);
     return J({ ok: true, username: user, password: pw });
+  }
+  if (path === '/admin/status') {
+    const st = String(b.status || ''); if (!['not_started', 'submitted', 'approved', 'needs_changes'].includes(st)) return J({ ok: false, message: 'Bad status.' }, 400);
+    await db.prepare('UPDATE clients SET kyc_status=? WHERE id=?').bind(st, c.id).run();
+    return J({ ok: true, username: user, status: st });
+  }
+  if (path === '/admin/files') { // signed one-hour download links for a client's submitted KYC files
+    const row = await db.prepare('SELECT kyc_ref FROM clients WHERE id=?').bind(c.id).first();
+    if (!row || !row.kyc_ref || !env.UPLOADS || !env.SIGNING_SECRET) return J({ ok: false, message: 'No stored submission for this client.' }, 404);
+    const prefix = 'kyc/' + row.kyc_ref + '/', list = await env.UPLOADS.list({ prefix, limit: 200 }), exp = Math.floor(Date.now() / 1000) + 3600, origin = new URL(req.url).origin;
+    const files = [];
+    for (const o of list.objects) { const sig = await hmac(env.SIGNING_SECRET, 'file|' + o.key + '|' + exp); files.push({ name: o.key.slice(prefix.length), size: o.size, url: `${origin}/api/onboarding/file?k=${encodeURIComponent(o.key)}&exp=${exp}&sig=${sig}` }); }
+    return J({ ok: true, ref: row.kyc_ref, files });
   }
   if (path === '/admin/disable') {
     const d = b.disabled ? 1 : 0;

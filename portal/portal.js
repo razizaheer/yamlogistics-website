@@ -30,7 +30,7 @@
     };
   }
   function pill(c) {
-    var m = { not_started: ['Not Started', ''], in_progress: ['In Progress', 'warn'], submitted: ['Submitted', 'ok'], approved: ['Approved', 'ok'] }[c.kycStatus] || ['Not Started', ''];
+    var m = { not_started: ['Not Started', ''], in_progress: ['In Progress', 'warn'], submitted: ['Submitted', 'ok'], approved: ['Approved', 'ok'], needs_changes: ['Changes Needed', 'warn'] }[c.kycStatus] || ['Not Started', ''];
     return '<span class="pill ' + m[1] + '">' + m[0] + '</span>';
   }
   function dash(c) {

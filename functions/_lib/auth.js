@@ -6,7 +6,7 @@ const ITER = 100000, SESSION_HOURS = 12, COOKIE = 'yam_portal';
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, email TEXT, phone TEXT, pw_hash TEXT NOT NULL, pw_salt TEXT NOT NULL, must_change INTEGER NOT NULL DEFAULT 1, disabled INTEGER NOT NULL DEFAULT 0, kyc_status TEXT NOT NULL DEFAULT 'not_started', kyc_ref TEXT, kyc_at TEXT, created_at TEXT NOT NULL, last_login TEXT)`,
   `CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, client_id INTEGER NOT NULL, exp INTEGER NOT NULL, created INTEGER NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, reset_at INTEGER NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, reset_at INTEGER NOT NULL, v TEXT)`
 ];
 
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -23,7 +23,10 @@ export function tempPassword() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkm
 export function goodPassword(p) { return typeof p === 'string' && p.length >= 10 && p.length <= 100 && /[a-z]/i.test(p) && /\d/.test(p); }
 export const cleanUser = (u) => String(u || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40);
 
-export async function ensureSchema(db) { await db.batch(SCHEMA.map((s) => db.prepare(s))); }
+export async function ensureSchema(db) {
+  await db.batch(SCHEMA.map((s) => db.prepare(s)));
+  try { await db.prepare('SELECT v FROM attempts LIMIT 1').first(); } catch (e) { try { await db.prepare('ALTER TABLE attempts ADD COLUMN v TEXT').run(); } catch (e2) { /* added by a parallel request */ } }
+}
 
 export async function limited(db, key, max, windowSec) {
   const now = Math.floor(Date.now() / 1000);

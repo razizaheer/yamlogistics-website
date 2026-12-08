@@ -11,7 +11,7 @@
  * Secrets / bindings: see SETUP.md. Nothing is "verified" unless a provider call succeeded and echoed the number back.
  */
 import V from '../../_lib/validators.js';
-import { sessionClient, csrfOk } from '../../_lib/auth.js';
+import { sessionClient, csrfOk, limited as dbLimited } from '../../_lib/auth.js';
 
 const enc = new TextEncoder();
 const J = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
@@ -53,11 +53,8 @@ async function turnstileOk(env, token, ip) {
 
 /* optional KV rate limit: key -> count per window */
 async function limited(env, key, max, windowSec) {
-  if (!env.RATE) return false;
-  const k = 'rl:' + key; const n = parseInt((await env.RATE.get(k)) || '0', 10);
-  if (n >= max) return true;
-  await env.RATE.put(k, String(n + 1), { expirationTtl: windowSec });
-  return false;
+  if (!env.DB) return false;
+  try { return await dbLimited(env.DB, 'rl:' + key, max, windowSec); } catch { return false; }
 }
 
 /* ---------- email ---------- */
@@ -163,13 +160,13 @@ async function aadhaarStart(env, b) {
     const r = await fetch(base + eps.init, { method: 'POST', headers: { authorization: 'Bearer ' + env.VERIFY_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ data: { signup_flow: true, redirect_url: env.DIGILOCKER_REDIRECT || '' } }) });
     const j = await r.json(); const d = j.data || {};
     if (!r.ok || j.success === false || !d.url) return J({ ok: false, message: 'Could not start DigiLocker.' });
-    if (env.RATE) await env.RATE.put('dl:' + b.ref + ':' + b.idx, d.client_id || '', { expirationTtl: 3600 });
+    if (env.DB) await env.DB.prepare('INSERT OR REPLACE INTO attempts (k,n,reset_at,v) VALUES (?,?,?,?)').bind('dl:' + b.ref + ':' + b.idx, 0, Math.floor(Date.now() / 1000) + 3600, d.client_id || '').run();
     return J({ ok: true, url: d.url });
   } catch { return J({ ok: false, message: 'DigiLocker is not reachable.' }); }
 }
 async function aadhaarStatus(env, url) {
   const ref = url.searchParams.get('ref'), idx = url.searchParams.get('idx');
-  const cid = env.RATE ? await env.RATE.get('dl:' + ref + ':' + idx) : '';
+  const row = env.DB ? await env.DB.prepare('SELECT v FROM attempts WHERE k=? AND reset_at>?').bind('dl:' + ref + ':' + idx, Math.floor(Date.now() / 1000)).first() : null; const cid = row && row.v;
   if (!cid) return J({ ok: true, status: 'pending' });
   const eps = env.DIGILOCKER_ENDPOINTS ? JSON.parse(env.DIGILOCKER_ENDPOINTS) : { status: '/api/v1/digilocker/status/' };
   const base = (env.VERIFY_BASE || 'https://kyc-api.surepass.io').replace(/\/$/, '');
