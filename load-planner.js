@@ -9,7 +9,7 @@
   const PALETTE = ['#3F83D9', '#EE9B3F', '#4FA873', '#D9645C', '#8F6FC9', '#DDB640', '#3FA3B8', '#D272A0', '#8F6A4E', '#93AE45', '#44589A', '#E58383', '#40928A', '#AA62AC', '#727B88', '#C97A44'];
     // CargoKit logo for the loading video's header (loaded early so it is ready when a video is made)
   const CK_ICON = new Image(); CK_ICON.src = 'cargokit-logo.svg';
-  const EMAIL = 'info@yamlogistics.com';
+  const EMAIL = 'queries@yamlogistics.com';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (n, d = 0) => (isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
 

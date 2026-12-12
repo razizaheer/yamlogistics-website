@@ -1,5 +1,5 @@
 const inp=require("../d5-in-es.json");
-const same=new Set(["Telegram","USD","EUR","CNY","GBP","AED","YAM Logistics","LinkedIn","Instagram","Facebook","info@yamlogistics.com","WhatsApp @CARGOKIT","Telegram @YAMLOGISTICS","MUNDRA","CIF","INR","JPY","SGD","HKD","CHF","AUD","CAD","NZD","SAR","QAR","KWD","BHD","KRW","SEK","NOK","DKK","TRY","ZAR","BCD ?","FOB","OMR","MXN","BRL","Portal Único Siscomex","{0}¢/bbl"]);
+const same=new Set(["Telegram","USD","EUR","CNY","GBP","AED","YAM Logistics","LinkedIn","Instagram","Facebook","queries@yamlogistics.com","WhatsApp @CARGOKIT","Telegram @YAMLOGISTICS","MUNDRA","CIF","INR","JPY","SGD","HKD","CHF","AUD","CAD","NZD","SAR","QAR","KWD","BHD","KRW","SEK","NOK","DKK","TRY","ZAR","BCD ?","FOB","OMR","MXN","BRL","Portal Único Siscomex","{0}¢/bbl"]);
 const m={
 "Trade Desk":"Mesa de comercio",
 "Loading the Indian customs tariff…":"Cargando el arancel aduanero de la India…",

@@ -10,7 +10,7 @@ window.YAM_CFG = {
     pan: 'AAACH0681D',
     address: ['E-51, Kalkaji', 'New Delhi – 110019', 'India'],
     phone: '+91 11 4160 3301 / 02',
-    email: 'info@yamlogistics.com',
+    email: 'queries@yamlogistics.com',
     web: 'www.yamlogistics.com',
     courierTo: 'YAM Logistics Pvt. Ltd., E-51, Kalkaji, New Delhi – 110019 (Attn: KYC Desk)',
     logoUrl: '/yam-logo.svg',                 // optional; falls back to a text wordmark if the file is missing
