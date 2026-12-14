@@ -31,8 +31,8 @@ function randCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); r
 /* ---------- config ---------- */
 const flags = (env) => ({
   otp: { email: !!(secretOf(env) && (env.RESEND_API_KEY || env.EMAIL)), sms: !!(secretOf(env) && env.SMS_WEBHOOK_URL), whatsapp: !!(secretOf(env) && env.WA_TOKEN && env.WA_PHONE_ID && env.WA_OTP_TEMPLATE) },
-  verify: (env.VERIFY_KEY && env.SIGNING_SECRET) ? { pan: true, gstin: true, iec: !!env.VERIFY_ENDPOINTS, cin: true, bank: true } : {},
-  aadhaar: !!(env.VERIFY_KEY && env.DIGILOCKER_ENABLED === '1'),
+  verify: !env.SIGNING_SECRET ? {} : cfOn(env) ? { pan: true, gstin: true, iec: false, cin: true, bank: true } : env.VERIFY_KEY ? { pan: true, gstin: true, iec: !!env.VERIFY_ENDPOINTS, cin: true, bank: true } : {},
+  aadhaar: !!((cfOn(env) || env.VERIFY_KEY) && env.DIGILOCKER_ENABLED === '1'),
   turnstileSiteKey: env.TURNSTILE_SITE_KEY || ''
 });
 
@@ -118,6 +118,98 @@ async function proofValid(env, kind, to, proof) {
   return safeEq(await hmac(secretOf(env), ['proof', kind, to, exp].join('|')), sig || '');
 }
 
+/* ---------- Cashfree Secure ID adapter ----------
+ * Switched on when CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET are set (Pages secrets). Optional:
+ *  CASHFREE_PUBLIC_KEY  - PEM from Developers > Two-Factor Authentication > Public Key; adds the x-cf-signature header.
+ *  CASHFREE_BASE        - defaults to https://api.cashfree.com/verification (set the sandbox URL or a fixed-IP relay here).
+ *  CASHFREE_RELAY_TOKEN - sent as x-relay-token when CASHFREE_BASE points at our own relay.
+ * IEC is not offered by Cashfree, so IEC stays "format checked" only.
+ */
+const cfOn = (env) => !!(env.CASHFREE_CLIENT_ID && env.CASHFREE_CLIENT_SECRET);
+const cfBase = (env) => (env.CASHFREE_BASE || 'https://api.cashfree.com/verification').replace(/\/$/, '');
+let cfKeyCache = null;
+async function cfSignature(env) {
+  if (!env.CASHFREE_PUBLIC_KEY) return '';
+  if (!cfKeyCache || cfKeyCache.pem !== env.CASHFREE_PUBLIC_KEY) {
+    const b64 = String(env.CASHFREE_PUBLIC_KEY).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+    const der = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    cfKeyCache = { pem: env.CASHFREE_PUBLIC_KEY, key: await crypto.subtle.importKey('spki', der, { name: 'RSA-OAEP', hash: 'SHA-1' }, false, ['encrypt']) };
+  }
+  const data = new TextEncoder().encode(env.CASHFREE_CLIENT_ID + '.' + Math.floor(Date.now() / 1000));
+  const enc = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, cfKeyCache.key, data));
+  let bin = ''; for (const x of enc) bin += String.fromCharCode(x); return btoa(bin);
+}
+async function cfFetch(env, path, { method = 'POST', body } = {}) {
+  const h = { 'x-client-id': env.CASHFREE_CLIENT_ID, 'x-client-secret': env.CASHFREE_CLIENT_SECRET, 'x-api-version': env.CASHFREE_API_VERSION || '2024-12-01', 'content-type': 'application/json' };
+  const sig = await cfSignature(env); if (sig) h['x-cf-signature'] = sig;
+  if (env.CASHFREE_RELAY_TOKEN) h['x-relay-token'] = env.CASHFREE_RELAY_TOKEN;
+  const r = await fetch(cfBase(env) + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  return { r, j };
+}
+const cfVid = (p) => (p + '-' + Date.now().toString(36) + '-' + crypto.randomUUID().slice(0, 8)).replace(/[^\w.-]/g, '').slice(0, 50);
+const vproof = async (env, type, echo) => { const exp = Date.now() + 864e5 * 7; return exp + '.' + (await hmac(secretOf(env), ['v', type, echo, exp].join('|'))); };
+async function verifyCashfree(env, b) {
+  let path, body, echo;
+  switch (b.type) {
+    case 'pan': if (!V.isPAN(b.pan)) return J({ ok: false, message: 'Invalid PAN' }, 400); echo = V.up(b.pan); path = '/pan'; body = { pan: echo }; break;
+    case 'gstin': if (!V.isGSTIN(b.gstin)) return J({ ok: false, message: 'Invalid GSTIN' }, 400); echo = V.up(b.gstin); path = '/gstin'; body = { GSTIN: echo }; break;
+    case 'cin': if (!V.isCIN(b.cin)) return J({ ok: false, message: 'Invalid CIN' }, 400); echo = V.up(b.cin); path = '/cin'; body = { verification_id: cfVid('cin'), cin: echo }; break;
+    case 'bank': if (!V.isAccount(b.account) || !V.isIFSC(b.ifsc)) return J({ ok: false, message: 'Invalid account or IFSC' }, 400); echo = String(b.account); path = '/bank-account/sync'; body = { bank_account: echo, ifsc: V.up(b.ifsc) }; break;
+    case 'iec': return J({ ok: false, error: 'not_configured', message: 'IEC is checked by our team from your documents.' });
+    default: return J({ ok: false, message: 'Unknown check' }, 400);
+  }
+  let r, j;
+  try { ({ r, j } = await cfFetch(env, path, { body })); } catch { return J({ ok: false, error: 'provider_down', message: 'The checking service is not reachable right now.' }); }
+  if (!r.ok) {
+    console.log('cashfree', b.type, r.status, j && (j.code || j.type));
+    if (r.status === 400 && /invalid|not_found|not found/i.test((j && (j.code + ' ' + j.message)) || '')) return J({ ok: true, status: 'failed', message: 'No matching record was found for this number.' });
+    return J({ ok: false, error: 'provider_error', message: 'The checking service could not be used just now. You can continue; we will check this ourselves.' });
+  }
+  const failed = (m) => J({ ok: true, status: 'failed', message: m });
+  let name = '';
+  if (b.type === 'pan') {
+    if (j.valid !== true || String(j.pan || '').toUpperCase() !== echo) return failed('No matching record was found for this PAN.');
+    if (j.pan_status && j.pan_status !== 'VALID') return failed('This PAN is shown as ' + String(j.pan_status).toLowerCase() + '.');
+    name = j.registered_name || j.name_pan_card || '';
+  } else if (b.type === 'gstin') {
+    const g = String(j.GSTIN || j.gstin || '').toUpperCase(), st = String(j.gst_in_status || j.status || '');
+    if (j.valid === false || (g && g !== echo)) return failed('No matching record was found for this GSTIN.');
+    if (/cancel|suspend|inactive/i.test(st)) return failed('This GSTIN is shown as ' + st + '.');
+    if (!g && j.valid !== true) return failed('The record could not be confirmed.');
+    name = j.legal_name_of_business || j.legal_name || j.trade_name_of_business || '';
+  } else if (b.type === 'cin') {
+    const c = String(j.cin || '').toUpperCase();
+    if (j.status !== 'VALID' || (c && c !== echo)) return failed('No matching record was found for this CIN.');
+    if (/strike|dissolv|liquidat/i.test(String(j.cin_status || ''))) return failed('This company is shown as ' + j.cin_status + '.');
+    name = j.company_name || '';
+  } else {
+    if (j.account_status !== 'VALID') return failed('The bank could not confirm this account' + (j.account_status_code ? ' (' + String(j.account_status_code).replace(/_/g, ' ').toLowerCase() + ')' : '') + '.');
+    name = j.name_at_bank || '';
+  }
+  const data = { registeredName: b.type === 'bank' ? '' : name, nameAtBank: b.type === 'bank' ? name : '' };
+  return J({ ok: true, status: 'verified', data, proof: await vproof(env, b.type, echo) });
+}
+async function aadhaarStartCashfree(env, b) {
+  const vid = cfVid('dl' + String(b.idx || 0));
+  try {
+    const { r, j } = await cfFetch(env, '/digilocker', { body: { verification_id: vid, document_requested: ['AADHAAR'], redirect_url: env.DIGILOCKER_REDIRECT || 'https://www.yamlogistics.com/portal/kyc/', user_flow: 'signup' } });
+    if (!r.ok || !j.url) { console.log('cashfree dl', r.status, j && j.code); return J({ ok: false, message: 'Could not start DigiLocker.' }); }
+    if (env.DB) await env.DB.prepare('INSERT OR REPLACE INTO attempts (k,n,reset_at,v) VALUES (?,?,?,?)').bind('dl:' + b.ref + ':' + b.idx, 0, Math.floor(Date.now() / 1000) + 3600, vid).run();
+    return J({ ok: true, url: j.url });
+  } catch { return J({ ok: false, message: 'DigiLocker is not reachable.' }); }
+}
+async function aadhaarStatusCashfree(env, ref, idx, vid) {
+  try {
+    const s = await cfFetch(env, '/digilocker?verification_id=' + encodeURIComponent(vid), { method: 'GET' });
+    if (!s.r.ok || s.j.status !== 'AUTHENTICATED') return J({ ok: true, status: 'pending' });
+    const d = await cfFetch(env, '/digilocker/document/AADHAAR?verification_id=' + encodeURIComponent(vid), { method: 'GET' });
+    if (!d.r.ok || (d.j.status && d.j.status !== 'SUCCESS')) return J({ ok: true, status: 'pending' });
+    const exp = Date.now() + 864e5 * 7;
+    return J({ ok: true, status: 'verified', maskedName: d.j.name ? String(d.j.name).replace(/(?<=.{2}).(?=.*\s)/g, '*') : '', proof: exp + '.' + (await hmac(secretOf(env), ['aad', ref, idx, exp].join('|'))) });
+  } catch { return J({ ok: true, status: 'pending' }); }
+}
+
 /* ---------- online verification (provider adapter) ----------
  * Default targets a Surepass-style API (Bearer token, JSON in/out, {success, data}). Paths are overridable through VERIFY_ENDPOINTS
  * ({"pan":"/api/v1/pan/pan", ...}) because they differ between providers and plans - match them to your provider's docs.
@@ -126,6 +218,7 @@ async function proofValid(env, kind, to, proof) {
 const DEFAULT_EP = { pan: '/api/v1/pan/pan', gstin: '/api/v1/corporate/gstin', cin: '/api/v1/corporate/company-details', bank: '/api/v1/bank-verification/', iec: '/api/v1/corporate/iec-details' };
 const pick = (o, keys) => { for (const k of keys) { const v = k.split('.').reduce((a, x) => (a == null ? a : a[x]), o); if (v) return v; } return ''; };
 async function verifyOnline(env, b) {
+  if (cfOn(env) && secretOf(env)) return verifyCashfree(env, b);
   if (!env.VERIFY_KEY || !secretOf(env)) return J({ ok: false, error: 'not_configured', message: 'Online checking is not switched on yet.' });
   const eps = { ...DEFAULT_EP, ...(env.VERIFY_ENDPOINTS ? JSON.parse(env.VERIFY_ENDPOINTS) : {}) };
   const base = (env.VERIFY_BASE || 'https://kyc-api.surepass.io').replace(/\/$/, '');
@@ -155,6 +248,7 @@ async function verifyOnline(env, b) {
 /* ---------- Aadhaar via DigiLocker (provider-hosted consent; we never receive the full number) ---------- */
 async function aadhaarStart(env, b) {
   if (flags(env).aadhaar !== true || !secretOf(env)) return J({ ok: false, message: 'DigiLocker is not switched on.' });
+  if (cfOn(env)) return aadhaarStartCashfree(env, b);
   const eps = env.DIGILOCKER_ENDPOINTS ? JSON.parse(env.DIGILOCKER_ENDPOINTS) : { init: '/api/v1/digilocker/initialize' };
   const base = (env.VERIFY_BASE || 'https://kyc-api.surepass.io').replace(/\/$/, '');
   try {
@@ -169,6 +263,7 @@ async function aadhaarStatus(env, url) {
   const ref = url.searchParams.get('ref'), idx = url.searchParams.get('idx');
   const row = env.DB ? await env.DB.prepare('SELECT v FROM attempts WHERE k=? AND reset_at>?').bind('dl:' + ref + ':' + idx, Math.floor(Date.now() / 1000)).first() : null; const cid = row && row.v;
   if (!cid) return J({ ok: true, status: 'pending' });
+  if (cfOn(env)) return aadhaarStatusCashfree(env, ref, idx, cid);
   const eps = env.DIGILOCKER_ENDPOINTS ? JSON.parse(env.DIGILOCKER_ENDPOINTS) : { status: '/api/v1/digilocker/status/' };
   const base = (env.VERIFY_BASE || 'https://kyc-api.surepass.io').replace(/\/$/, '');
   try {
