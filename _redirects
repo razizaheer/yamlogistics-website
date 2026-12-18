@@ -10,3 +10,9 @@
 /exhibition_freight.html  /exhibition-ata-carnet  301
 /purchase_order.html      /buyers-consolidation   301
 /ware_housing.html        /bonded-warehousing     301
+
+# IATA labels & stickers (Dec 2026)
+/iata-labels                    /dg-labels                   301
+/iata-stickers                  /dg-labels                   301
+/labels/yam-dg-labels.zip       /labels/iata-labels.zip      301
+/labels/yam-dg-labels-all.pdf   /labels/iata-labels-all.pdf  301
