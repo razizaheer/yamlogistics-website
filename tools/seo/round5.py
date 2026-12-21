@@ -87,6 +87,16 @@ ADDRESS = {
  'INDEL4': 'The customs station for INDEL4 is the New Customs House near IGI Airport, New Delhi, which handles air cargo at the Delhi airport cargo terminals.',
  'INBOM4': 'The customs station for INBOM4 is the air cargo complex at Sahar, Andheri East, Mumbai, next to Chhatrapati Shivaji Maharaj International Airport.',
 }
+# Round 7 (21 Dec 2026): the four port-code pages that Google indexed first got 2,387 impressions at 6-8 and no clicks; their
+# searches ask for the port name, address and PIN code ("indel4 port address" 353, "innsa1 port name" 382, "inbom4 port name"
+# 120 ...). ICEGATE location name as given in the ICEGATE 2.0 live-locations list (28 Dec 2022), read on patronaccounting.com
+# on 21 Dec 2026: (name as written, short place for the title, PIN code).
+ICEGATE = {
+ 'INNSA1': ('JNCH, NHAVA SHEVA, TAL:URAN, DIST-RAIGAD-400707', 'JNCH Nhava Sheva, Uran, Raigad', '400707'),
+ 'INDEL4': ('NEW CUSTOM HOUSE, IGI AIRPORT, NEW DELHI - 110037', 'New Custom House, IGI Airport, New Delhi', '110037'),
+ 'INBOM4': ('AIR CARGO COMPLEX, SAHAR, ANDHERI(E) MUMBAI 400099', 'Air Cargo Complex, Sahar, Andheri East, Mumbai', '400099'),
+ 'INTKD6': ('ICD TUGHLAKABAD, NEW DELHI 110020', 'ICD Tughlakabad, New Delhi', '110020'),
+}
 LAST = {'1': ('sea port', 'a sea port'), '4': ('air cargo complex', 'an air cargo complex at an airport'),
         '6': ('inland container depot (ICD)', 'an inland container depot, SEZ or similar inland customs station')}
 def slug_of(code): return 'port-code-' + code.lower()
@@ -101,10 +111,18 @@ def port_page(n, code, loc, iata, typ):
     T = '%s Port Code: %s – Indian Customs Location Code, UN/LOCODE %s%s' % (code, nm, loc, (' and IATA ' + iata) if iata != '–' else '')
     DESC = '%s is the Indian customs location code for %s, %s. UN/LOCODE %s%s. Where to use %s on bills of entry, shipping bills, GST returns and ICEGATE, what the final %s means, and nearby customs codes.' % (
         code, name, lwl, loc, ('; IATA airport code ' + iata) if iata != '–' else '', code, last)
+    ig = ICEGATE.get(code)
+    if ig:
+        T = '%s Port Name & Address: %s %s (Port Code)' % (code, ig[1], ig[2])
+        DESC = '%s port name on ICEGATE: %s. PIN code %s. %s is the Indian customs location code for %s, %s; UN/LOCODE %s%s. Where to use it on bills of entry, shipping bills and GST returns.' % (
+            code, ig[0].title().replace('Jnch', 'JNCH').replace('Icd', 'ICD').replace('Igi', 'IGI').replace('(E)', '(East)'), ig[2], code, name, lwl, loc, ('; IATA ' + iata) if iata != '–' else '')
     intro = ('<b>%s</b> is the six-character Indian customs location code (port code) for <b>%s</b>, %s in %s. It goes in the port code field of bills of entry, shipping bills, '
              'GST returns and ICEGATE enquiries.') % (code, e(name), lwl, e(city))
     det = [['Customs location code (port code)', '<b>%s</b>' % code], ['Customs station', e(name)], ['Type', '%s (the final <b>%s</b>)' % (e(typ if typ != 'ICD' else 'Inland container depot (ICD)'), last)],
            ['UN/LOCODE', loc], ['IATA airport code', iata if iata != '–' else 'none (not an airport)'], ['City / area', e(city)]]
+    if ig:
+        det[2:2] = [['Port name and address on ICEGATE', '<b>%s</b>' % e(ig[0])], ['PIN code', '<b>%s</b>' % ig[2]]]
+        intro += ' On ICEGATE the location is listed as <b>%s</b> (PIN code %s).' % (e(ig[0]), ig[2])
     uses = ['<b>Bill of entry</b> (imports) and <b>shipping bill</b> (exports) filed at this station: the port code is part of the document&#39;s identity, with its number and date.',
             '<b>ICEGATE enquiries</b>: the “location” you select when you look up a shipping bill, an IGM or a challan. See the <a href="icegate-status-guide" style="%s">ICEGATE status guide</a>.' % A,
             '<b>GST returns and export invoices</b>: exports are reported with the port code, shipping bill number and date, so the code must match the shipping bill.',
@@ -135,6 +153,9 @@ def port_page(n, code, loc, iata, typ):
            ('Is %s the same as the UN/LOCODE?' % code, 'No. The UN/LOCODE %s is the five-character United Nations code for the place. Indian customs adds a sixth character for the type of station, which gives %s. Bills of entry, shipping bills and GST returns use the six-character customs code.' % (loc, code))]
     if code in ADDRESS:
         faq.append(('What is the address of %s?' % code, ADDRESS[code]))
+    if ig:
+        faq.insert(0, ('What is the %s port name and address with PIN code?' % code,
+                       'ICEGATE lists %s as %s. The PIN code is %s. Use the code %s, not the address, in the port code field of a bill of entry, shipping bill or GST return.' % (code, ig[0], ig[2], code)))
     return sl, T, DESC, '%s port code' % code, 'PORT CODE · INDIAN CUSTOMS · %s' % code, '%s port code.' % code, '%s.' % name, intro, section(body), faq
 
 def build(slug, T, DESC, crumb, chip, h1a, h1b, intro, body, faq):
@@ -160,8 +181,8 @@ def build(slug, T, DESC, crumb, chip, h1a, h1b, intro, body, faq):
     s = re.sub(r'(<p style="font-size: 20px;[^>]*>).*?(</p>)', lambda k: k.group(1) + intro + k.group(2), s, count=1, flags=re.S)
     a = s.index('<div style="background: #F7FBFF">'); b = s.index('<div style="background: #F2F8FD">')
     s = s[:a] + body + '\n' + s[b:]
-    s = re.sub(r'<!--seo-r4-->.*?<!--/seo-r4-->\n?', '', s, flags=re.S)
-    s = re.sub(r'\n?<!--seo-r4f-->.*?<!--/seo-r4f-->', '', s, flags=re.S)
+    s = re.sub(r'<!--seo-r(\d+)-->.*?<!--/seo-r\1-->\n?', '', s, flags=re.S)   # base page blocks from rounds 4 and 6
+    s = re.sub(r'\n?<!--seo-r(\d+)f-->.*?<!--/seo-r\1f-->', '', s, flags=re.S)
     a = s.index('<div style="display:grid;gap:10px;max-width:900px">'); b = s.index('</div>', s.rindex('</details>', a, s.index('<div style="background: #0A6CC2; color: #FFFFFF">')))
     s = s[:a] + '<div style="display:grid;gap:10px;max-width:900px">' + ''.join(D % (e(q), an) for q, an in faq) + s[b:]
     s = re.sub(r'(line-height: 1\.15; max-width: 640px">)[^<]*(</div>)', lambda k: k.group(1) + e('Clearing cargo through this station? Ask a licensed customs broker.') + k.group(2), s, count=1)
@@ -191,6 +212,8 @@ def sitemap(slugs, day='2026-12-07'):
         s = s[:i] + add + s[i:]
     for sl in ('port-airport-codes', 'icegate-status-guide'):
         s = re.sub(r'(<loc>%s%s</loc><lastmod>)[^<]*' % (re.escape(SITE), sl), lambda k: k.group(1) + day, s)
+    for code in ICEGATE:   # round 7: name, address and PIN added on 21 Dec 2026
+        s = re.sub(r'(<loc>%s%s</loc><lastmod>)[^<]*' % (re.escape(SITE), slug_of(code)), lambda k: k.group(1) + '2026-12-21', s)
     wr(f, s)
 
 # ------------------------------------------------------------------ ICEGATE public enquiry
