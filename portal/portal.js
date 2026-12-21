@@ -11,7 +11,7 @@
     who.textContent = ''; out.hidden = true;
     app.innerHTML = '<div class="card login"><h1>Client Login</h1><p class="lead">Use the username and password given to you by YAM Logistics.</p>' + (msg ? '<div class="msg err">' + esc(msg) + '</div>' : '') +
       '<form id="f"><label for="u">Username</label><input id="u" autocomplete="username" autocapitalize="none" required><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required><div style="margin-top:18px"><button class="btn" id="go">Log In</button></div></form>' +
-      '<p><small class="h">Forgot your password or need access? Write to <a href="mailto:info@yamlogistics.com">info@yamlogistics.com</a> or call +91 11 4160 3301.</small></p></div>';
+      '<p><small class="h">Forgot your password or need access? Write to <a href="mailto:queries@yamlogistics.com">queries@yamlogistics.com</a> or call +91 11 4160 3301.</small></p></div>';
     document.getElementById('f').onsubmit = function (e) {
       e.preventDefault(); var b = document.getElementById('go'); b.disabled = true; b.textContent = 'Checking...';
       api('/login', { username: document.getElementById('u').value, password: document.getElementById('p').value }).then(function (r) {
@@ -41,7 +41,7 @@
       '<div class="tile off"><div class="ic">&#128674;</div><h3>Shipments &amp; Tracking</h3><p>Your jobs, containers and clearance status, live.</p><span class="pill">Coming Soon</span></div>' +
       '<div class="tile off"><div class="ic">&#128193;</div><h3>Documents</h3><p>Bills of entry, invoices and shipping documents for download.</p><span class="pill">Coming Soon</span></div>' +
       '<a class="tile" href="#" id="pw"><div class="ic">&#128273;</div><h3>Account</h3><p>Signed in as <b>' + esc(c.username) + '</b>. Change your password.</p><span class="pill">Change Password</span></a></div>' +
-      '<p style="margin-top:30px"><small class="h">Need help? <a href="mailto:info@yamlogistics.com">info@yamlogistics.com</a> &middot; +91 11 4160 3301</small></p>';
+      '<p style="margin-top:30px"><small class="h">Need help? <a href="mailto:queries@yamlogistics.com">queries@yamlogistics.com</a> &middot; +91 11 4160 3301</small></p>';
     document.getElementById('pw').onclick = function (e) { e.preventDefault(); change(c); };
   }
   function route(c) { if (c.mustChange) change(c); else { var n = new URLSearchParams(location.search).get('next'); if (n === 'kyc') { location.replace('/portal/kyc/'); return; } dash(c); } }

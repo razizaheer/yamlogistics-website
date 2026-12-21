@@ -19,7 +19,7 @@
     h.innerHTML = '<img src="' + BASE + 'cargokit-logo.svg" alt="CargoKit"><div class="n"><b>CargoKit</b><span>Free container load planner and shipping tools</span><i>www.CargoKit.ai</i></div><div class="t"></div>';
     h.querySelector('.t').textContent = t;
     var f = document.createElement('div'); f.className = 'yam-pp yam-pf'; f.setAttribute('data-notr', '');
-    f.innerHTML = '<div class="c"><b>www.CargoKit.ai</b><span>+91 11 4160 3301 &nbsp;|&nbsp; info@yamlogistics.com &nbsp;|&nbsp; WhatsApp @CARGOKIT</span></div><div class="s">CargoKit by YAM Logistics Pvt. Ltd.<br>Scan for more free tools and tracking</div><img src="' + BASE + 'cargokit-qr.png" alt="">';
+    f.innerHTML = '<div class="c"><b>www.CargoKit.ai</b><span>+91 11 4160 3301 &nbsp;|&nbsp; queries@yamlogistics.com &nbsp;|&nbsp; WhatsApp @CARGOKIT</span></div><div class="s">CargoKit by YAM Logistics Pvt. Ltd.<br>Scan for more free tools and tracking</div><img src="' + BASE + 'cargokit-qr.png" alt="">';
     var T = null;
     // Chrome repeats a table's head and foot on every printed page, so the page is wrapped in one while printing.
     function wrap() {
