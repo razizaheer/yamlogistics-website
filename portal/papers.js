@@ -1,0 +1,135 @@
+// Client portal: shipments and documents (search, filters, shipment page, downloads).
+window.YamPapers = function (box, api, esc, onOut) {
+  'use strict';
+  var KIND = { yam: 'YAM Invoices', sb: 'Shipping Bills', be: 'Bills of Entry', awb: 'Air Waybills', bl: 'Bills of Lading', inv: 'Commercial Invoices', pl: 'Packing Lists', oth: 'Other Documents' };
+  var ORDER = ['yam', 'sb', 'be', 'awb', 'bl', 'inv', 'pl', 'oth'], PAGE = 25;
+  var data = null, st = { tab: 'shipments', q: '', dir: '', mode: '', month: '', kind: '', n: PAGE };
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function day(d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? Number(m[3]) + ' ' + MON[m[2] - 1] + ' ' + m[1] : ''; }
+  function month(k) { return MON[Number(k.slice(5)) - 1] + ' ' + k.slice(0, 4); }
+  function flat(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+  function num(n) { return Number(n).toLocaleString('en-IN', { maximumFractionDigits: 1 }); }
+  function money(d) { return d.total == null ? '' : (d.currency || 'INR') + ' ' + Number(d.total).toLocaleString(d.currency === 'INR' || !d.currency ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function size(b) { return !b ? '' : b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  function count(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function name(s) { return s.refs.length ? s.refs.join(', ') : s.customs.length ? customs(s) : s.awb[0] || s.bl || (s.goods ? s.goods + ' shipment' : 'Shipment'); }
+  function customs(s) { return s.customs.map(function (c) { return c.t + ' ' + c.no; }).join(', '); }
+  function doc(s) { return s.awb.length ? 'AWB ' + s.awb.join(', ') : s.bl ? 'B/L ' + s.bl : s.containers.length ? 'Container ' + s.containers.join(', ') : ''; }
+  function route(s) { return s.from && s.to ? s.from + ' \u2192 ' + s.to : s.to || s.from || ''; }
+  function status(s) { return s.cleared ? '<span class="pill ok">Customs Cleared ' + day(s.cleared) + '</span>' : s.customs.length && Date.now() - Date.parse(s.date) < 45 * 864e5 ? '<span class="pill">Customs Filed</span>' : ''; }
+  function icon(s) { return '<span class="mi" title="' + esc(s.mode) + '">' + (s.mode === 'Air' ? '&#9992;&#65039;' : s.mode === 'Sea' ? '&#128674;' : '&#128230;') + '</span>'; }
+  function byId(id) { return data.shipments.filter(function (s) { return s.id === id; })[0]; }
+  function docsOf(id) { return data.documents.filter(function (d) { return d.ship === id; }).sort(function (a, b) { return ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.title < b.title ? -1 : 1); }); }
+
+  function prepare() {
+    data.shipments.forEach(function (s) {
+      var d = docsOf(s.id); s.count = d.length;
+      // every number is kept with and without its dashes and slashes, so any way of typing it finds the shipment
+      s.find = [].concat(s.refs, s.customs.map(function (c) { return c.no; }), s.awb, [s.bl], s.containers, [s.from, s.to, s.goods, s.carrier, s.dir, s.mode, s.bill], d.map(function (x) { return x.no; })).map(flat).join(' ');
+    });
+    data.documents.forEach(function (d) { var s = d.ship && byId(d.ship); d.find = flat(d.title) + ' ' + flat(KIND[d.kind]) + ' ' + (s ? s.find : ''); });
+  }
+  function hit(find, q) {
+    var whole = flat(q); if (!whole || find.indexOf(whole) >= 0) return true;
+    return q.split(/\s+/).map(flat).filter(Boolean).every(function (w) { return find.indexOf(w) >= 0; });
+  }
+  function ships() { return data.shipments.filter(function (s) { return hit(s.find, st.q) && (!st.dir || (st.dir === 'Import' ? s.dir === 'Import' : s.dir && s.dir !== 'Import')) && (!st.mode || s.mode === st.mode) && (!st.month || s.date.slice(0, 7) === st.month); }); }
+  function docs() { return data.documents.filter(function (d) { return hit(d.find, st.q) && (!st.kind || d.kind === st.kind) && (!st.month || d.date.slice(0, 7) === st.month); }); }
+
+  function options(list, cur, all) { return '<option value="">' + all + '</option>' + list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
+  function shipRow(s) {
+    var facts = [customs(s) && s.refs.length ? customs(s) : '', doc(s)].filter(Boolean).join(' \u00b7 ');
+    var more = [s.goods, s.pkgs ? count(s.pkgs, 'package') : '', s.weight ? num(s.weight) + ' kg' : ''].filter(Boolean).join(' \u00b7 ');
+    return '<a class="ship" href="#s/' + esc(s.id) + '">' + icon(s) + '<span class="sa"><b>' + esc(name(s)) + '</b><small>' + esc(facts) + '</small></span><span class="sb"><span>' + esc(route(s)) + '</span><small>' + esc(more) + '</small></span><span class="sc"><span>' + esc([s.dir, day(s.date)].filter(Boolean).join(' \u00b7 ')) + '</span>' + status(s) + '<small>' + count(s.count, 'document') + '</small></span></a>';
+  }
+  function docRow(d, inShip) {
+    var s = !inShip && d.ship && byId(d.ship), sub = [KIND[d.kind].replace(/s$/, '').replace('Bills', 'Bill'), day(d.date), d.pages ? count(d.pages, 'page') : '', size(d.size), money(d)].filter(Boolean).join(' \u00b7 ');
+    return '<div class="doc"><span class="mi">&#128196;</span><span class="sa"><b>' + esc(d.title) + '</b><small>' + esc(sub) + '</small>' + (s ? '<small><a href="#s/' + esc(s.id) + '">Shipment ' + esc(name(s)) + '</a></small>' : '') + '</span><span class="da"><a class="btn sm" target="_blank" rel="noopener" href="/api/portal/file/' + esc(d.id) + '">View</a> <a class="btn ghost sm" href="/api/portal/file/' + esc(d.id) + '?dl=1" download>Download</a></span></div>';
+  }
+
+  function list() {
+    var s = st.tab === 'shipments', rows = s ? ships() : docs();
+    var el = document.getElementById('rows'); if (!el) return;
+    el.innerHTML = rows.length ? rows.slice(0, st.n).map(function (r) { return s ? shipRow(r) : docRow(r); }).join('') : '<p class="none">Nothing matches. Try fewer words or numbers, or clear the filters.</p>';
+    document.getElementById('found').textContent = count(rows.length, s ? 'shipment' : 'document');
+    document.getElementById('more').hidden = rows.length <= st.n;
+  }
+  function home() {
+    var months = {}; (st.tab === 'shipments' ? data.shipments : data.documents).forEach(function (x) { if (x.date) months[x.date.slice(0, 7)] = 1; });
+    var ms = Object.keys(months).sort().reverse().map(function (m) { return [m, month(m)]; }), kinds = ORDER.filter(function (k) { return data.documents.some(function (d) { return d.kind === k; }); });
+    box.innerHTML = '<div class="find"><input id="q" type="search" autocomplete="off" placeholder="Search by shipping bill, AWB, B/L, container or invoice number" aria-label="Search shipments and documents" value="' + esc(st.q) + '"></div>' +
+      '<div class="tabs" role="tablist"><button role="tab" data-t="shipments" aria-selected="' + (st.tab === 'shipments') + '">Shipments (' + data.shipments.length + ')</button><button role="tab" data-t="documents" aria-selected="' + (st.tab === 'documents') + '">Documents (' + data.documents.length + ')</button></div>' +
+      '<div class="filters">' + (st.tab === 'shipments'
+        ? '<select id="dir" aria-label="Export or import">' + options([['Export', 'Exports'], ['Import', 'Imports']], st.dir, 'Exports And Imports') + '</select><select id="mode" aria-label="Air or sea">' + options([['Air', 'Air'], ['Sea', 'Sea']], st.mode, 'Air And Sea') + '</select>'
+        : '<select id="kind" aria-label="Document type">' + options(kinds.map(function (k) { return [k, KIND[k]]; }), st.kind, 'All Document Types') + '</select>') +
+      '<select id="month" aria-label="Month">' + options(ms, st.month, 'All Months') + '</select><span class="sp"></span><span id="found" aria-live="polite"></span>' + (st.tab === 'shipments' ? '<button class="btn ghost sm" id="csv">Download List</button>' : '') + '</div>' +
+      (data.partial ? '<div class="msg info">Your newest invoices could not be loaded just now. Please refresh in a few minutes.</div>' : '') +
+      '<div id="rows"></div><div style="text-align:center;margin-top:14px"><button class="btn ghost" id="more">Show More</button></div>';
+    document.getElementById('q').oninput = function () { st.q = this.value; st.n = PAGE; list(); };
+    ['dir', 'mode', 'kind', 'month'].forEach(function (k) { var e = document.getElementById(k); if (e) e.onchange = function () { st[k] = e.value; st.n = PAGE; list(); }; });
+    box.querySelector('.tabs').onclick = function (e) { var t = e.target.getAttribute('data-t'); if (t && t !== st.tab) { st.tab = t; st.month = ''; st.n = PAGE; home(); } };
+    document.getElementById('more').onclick = function () { st.n += PAGE; list(); };
+    if (document.getElementById('csv')) document.getElementById('csv').onclick = csv;
+    list();
+  }
+
+  function fact(k, v) { return v ? '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>' : ''; }
+  function ship(id) {
+    var s = byId(id), d = s && docsOf(id);
+    if (!s) { box.innerHTML = '<p><a href="#">&larr; All Shipments</a></p><div class="msg info">This shipment is not available.</div>'; return; }
+    box.innerHTML = '<p><a href="#">&larr; All Shipments</a></p><div class="card"><div class="top2">' + icon(s) + '<div><h2>' + esc(name(s)) + '</h2><div>' + esc(route(s)) + '</div></div><span class="sp"></span>' + status(s) + '</div><dl class="facts">' +
+      fact('Type', esc([s.dir, s.mode].filter(Boolean).join(', '))) +
+      fact('Date', day(s.date)) +
+      fact(s.dir === 'Import' ? 'Bill Of Entry' : 'Shipping Bill', s.customs.map(function (c) { return esc(c.no) + (c.d ? ' <small>dated ' + day(c.d) + '</small>' : ''); }).join('<br>')) +
+      fact('Air Waybill', esc(s.awb.join(', '))) + fact('Bill Of Lading', esc(s.bl)) + fact('Containers', esc(s.containers.join(', '))) + fact('Carrier', esc(s.carrier)) +
+      fact('Goods', esc(s.goods)) + fact('Packages', s.pkgs ? num(s.pkgs) : '') + fact('Gross Weight', s.weight ? num(s.weight) + ' kg' : '') + fact('YAM Invoice', esc(s.bill)) +
+      '</dl></div><div class="top2" style="margin-top:22px"><h2 style="margin:0">Documents</h2><span class="sp"></span>' + (d.length > 1 ? '<button class="btn sun sm" id="zip">Download All (ZIP)</button>' : '') + '</div><div id="zmsg"></div><div style="margin-top:10px">' +
+      (d.length ? d.map(function (x) { return docRow(x, true); }).join('') : '<p class="none">No documents have been added for this shipment yet.</p>') + '</div>';
+    if (d.length > 1) document.getElementById('zip').onclick = function () { zipAll(s, d, this); };
+    box.scrollIntoView();
+  }
+  function draw() { if (!data) return; var m = /^#s\/([a-z0-9]+)$/.exec(location.hash); if (m) ship(m[1]); else home(); }
+
+  function save(blob, file) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000); }
+  function csv() {
+    // a leading apostrophe stops a spreadsheet from running text that looks like a formula
+    function c(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
+    var rows = [['Date', 'Type', 'Mode', 'Your Reference', 'Shipping Bill / Bill Of Entry', 'Cleared On', 'AWB', 'B/L', 'Containers', 'From', 'To', 'Packages', 'Gross Weight (kg)', 'Goods', 'YAM Invoice']].concat(ships().map(function (s) { return [s.date, s.dir, s.mode, s.refs.join(', '), s.customs.map(function (x) { return x.no; }).join(', '), s.cleared, s.awb.join(', '), s.bl, s.containers.join(', '), s.from, s.to, s.pkgs, s.weight, s.goods, s.bill]; }));
+    save(new Blob(['\ufeff' + rows.map(function (r) { return r.map(c).join(','); }).join('\r\n')], { type: 'text/csv' }), 'YAM-shipments.csv');
+  }
+
+  // A plain (uncompressed) ZIP made in the browser: the files are PDFs, which do not get smaller.
+  var T; function crc(b) { if (!T) { T = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; } } var r = -1; for (var i = 0; i < b.length; i++) r = T[(r ^ b[i]) & 255] ^ (r >>> 8); return (r ^ -1) >>> 0; }
+  function zip(files) {
+    var out = [], dir = [], at = 0, now = new Date(), tm = now.getHours() << 11 | now.getMinutes() << 5, dt = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+    files.forEach(function (f) {
+      var nm = new TextEncoder().encode(f.name), v = new DataView(new ArrayBuffer(26)), sum = crc(f.bytes), n = f.bytes.length;
+      v.setUint16(0, 20, true); v.setUint16(2, 2048, true); v.setUint16(6, tm, true); v.setUint16(8, dt, true); v.setUint32(10, sum, true); v.setUint32(14, n, true); v.setUint32(18, n, true); v.setUint16(22, nm.length, true);
+      out.push(new Uint8Array([80, 75, 3, 4]), v.buffer, nm, f.bytes);
+      var e = new DataView(new ArrayBuffer(16)); e.setUint32(12, at, true);
+      dir.push(new Uint8Array([80, 75, 1, 2, 20, 0]), v.buffer, e.buffer.slice(2), nm); at += 30 + nm.length + n;
+    });
+    var ds = dir.reduce(function (a, x) { return a + x.byteLength; }, 0), z = new DataView(new ArrayBuffer(22));
+    z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, ds, true); z.setUint32(16, at, true);
+    return new Blob(out.concat(dir, [z.buffer]), { type: 'application/zip' });
+  }
+  function zipAll(s, d, b) {
+    var files = [], used = {}, msg = document.getElementById('zmsg'), label = b.textContent; b.disabled = true; msg.innerHTML = '';
+    d.reduce(function (p, x, i) {
+      return p.then(function () { b.textContent = 'Getting ' + (i + 1) + ' of ' + d.length + '...'; return fetch('/api/portal/file/' + x.id + '?dl=1', { credentials: 'same-origin' }); }).then(function (r) {
+        if (!r.ok) throw new Error(x.title);
+        var ext = { 'image/jpeg': '.jpg', 'image/png': '.png' }[r.headers.get('content-type')] || '.pdf', nm = x.title.replace(/[^A-Za-z0-9 ._()-]+/g, '-'), n = nm, k = 2; while (used[n]) n = nm + ' (' + k++ + ')'; used[n] = 1;
+        return r.arrayBuffer().then(function (a) { files.push({ name: n + ext, bytes: new Uint8Array(a) }); });
+      });
+    }, Promise.resolve()).then(function () { save(zip(files), name(s).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) + '.zip'); }, function (e) { msg.innerHTML = '<div class="msg err">Could not get "' + esc(e.message) + '". Please try again, or download the documents one by one.</div>'; }).then(function () { b.disabled = false; b.textContent = label; });
+  }
+
+  box.innerHTML = '<p class="none">Loading your shipments...</p>';
+  api('/shipments').then(function (r) {
+    if (r._status === 401) return onOut();
+    if (!r.ok) { box.innerHTML = '<div class="msg err">' + esc(r.message || 'Your shipments could not be loaded.') + ' <a href="/portal/">Try Again</a></div>'; return; }
+    if (!r.shipments.length && !r.documents.length) { box.innerHTML = '<div class="card">Your shipments and documents will appear here once YAM Logistics adds them.</div>'; return; }
+    data = r; prepare(); draw();
+  });
+  window.onhashchange = function () { if (document.body.contains(box)) draw(); };
+};
