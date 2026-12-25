@@ -31,7 +31,8 @@
     '.dc-card{background:#fff;border:1px solid #E1EDF7;border-radius:24px;padding:26px;box-shadow:0 20px 50px rgba(11,42,74,.06)}' +
     '.dc-l{font-size:13px;font-weight:600;color:#3D5873;margin:0 0 6px;display:block}.dc-in{width:100%;box-sizing:border-box;padding:14px 16px;border:1px solid #C9DCEC;border-radius:14px;font:inherit;font-size:16px;color:#0B2A4A;background:#fff}' +
     '.dc-in:focus{outline:2px solid #0A6CC2;border-color:#0A6CC2}.dc-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}@media(max-width:560px){.dc-row{grid-template-columns:1fr}}' +
-    '.dc-res{margin-top:14px;max-height:420px;overflow:auto;border:1px solid #E1EDF7;border-radius:16px}.dc-it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #EEF4FA;background:#fff;padding:12px 14px;cursor:pointer;font:inherit;color:#0B2A4A}' +
+'.dc-pick{margin-top:14px;background:#FFF4D6;border:2px solid #FFC93C;border-radius:14px;padding:12px 14px;font-size:16px;line-height:1.4;color:#0B2A4A;font-weight:700;animation:dcPulse 1.6s ease-in-out 3}.dc-pick small{display:block;font-weight:500;font-size:13.5px;color:#5E5130;margin-top:2px}.dc-pick.ok{background:#EAF7EF;border-color:#9ED9B3;animation:none;font-weight:600;font-size:14.5px}@keyframes dcPulse{50%{box-shadow:0 0 0 6px rgba(255,201,60,.35)}}.dc-go{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:#0A6CC2}.dc-it.on .dc-go{color:#1F7A45}' +
+        '.dc-res{margin-top:14px;max-height:420px;overflow:auto;border:1px solid #E1EDF7;border-radius:16px}.dc-it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #EEF4FA;background:#fff;padding:12px 14px;cursor:pointer;font:inherit;color:#0B2A4A}' +
     '.dc-it:hover,.dc-it.on{background:#EEF6FD}.dc-c{font-family:"Geist Mono",monospace;font-size:13px;color:#0A6CC2;font-weight:500}.dc-p{font-size:12px;color:#5E7891;margin-top:2px;line-height:1.4}.dc-d{font-size:15px;font-weight:600;margin-top:2px}' +
     '.dc-b{float:right;font-family:"Geist Mono",monospace;font-size:12px;background:#EEF6FD;color:#0B2A4A;border-radius:999px;padding:3px 9px;margin-left:8px}' +
     '.dc-t{width:100%;border-collapse:collapse;font-size:15px;margin-top:6px}.dc-t td{padding:10px 4px;border-bottom:1px solid #EEF4FA}.dc-t td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}.dc-t .s{color:#5E7891;font-weight:400;font-size:13px}' +
@@ -61,10 +62,11 @@
     '<div class="dc-row" id="dc-adj" style="display:none"><div id="dc-frw"><label class="dc-l" for="dc-fr">Freight <span style="font-weight:400;color:#5E7891">(default 20% of FOB)</span></label><input id="dc-fr" class="dc-in" inputmode="decimal" placeholder="Leave blank for 20%"></div><div><label class="dc-l" for="dc-in2">Insurance <span style="font-weight:400;color:#5E7891">(default 1.125%)</span></label><input id="dc-in2" class="dc-in" inputmode="decimal" placeholder="Leave blank for 1.125%"></div></div>' +
     '<div id="dc-fx" style="display:none;margin-top:10px"><label class="dc-l" for="dc-r">Exchange rate (₹ per unit)</label><input id="dc-r" class="dc-in" inputmode="decimal"><div id="dc-fxn" style="font-size:12px;color:#5E7891;margin-top:6px;line-height:1.45"></div></div>' +
     '<label class="dc-ack"><input type="checkbox" id="dc-ack"><span>I understand that results are <b>indicative estimates for guidance only</b>, are not a customs assessment or legal advice, and that YAM Logistics Pvt. Ltd. accepts <b>no liability</b> for their use. I have read the <a href="#disclaimer">disclaimer</a>.</span></label>' +
+    '<div id="dc-pick" class="dc-pick" role="status" aria-live="polite" hidden></div>' +
     '<div id="dc-list" class="dc-res"><div class="dc-empty">Loading the tariff…</div></div></div>' +
-    '<div class="dc-card" id="dc-out"><div class="dc-empty">Search for your goods and pick a tariff line to see the duty.</div></div></div>';
+    '<div class="dc-card" id="dc-out"><div class="dc-empty"><b>Your duty will show here.</b><br>Search for your goods, then tap the product in the list that best matches yours.</div></div></div>';
 
-  var q = document.getElementById('dc-q'), o = document.getElementById('dc-o'), v = document.getElementById('dc-v'), cur = document.getElementById('dc-cur'), r = document.getElementById('dc-r'), list = document.getElementById('dc-list'), out = document.getElementById('dc-out');
+  var q = document.getElementById('dc-q'), o = document.getElementById('dc-o'), v = document.getElementById('dc-v'), cur = document.getElementById('dc-cur'), r = document.getElementById('dc-r'), list = document.getElementById('dc-list'), pick = document.getElementById('dc-pick'), out = document.getElementById('dc-out');
   o.innerHTML = '<option value="">Select country…</option>' + COUNTRIES.map(function (c) { return '<option>' + h(c) + (FTA[c] ? ' ★' : '') + '</option>'; }).join('').replace(/ ★<\/option>/g, ' (trade agreement)</option>');
   cur.innerHTML = CUR.map(function (c) { return '<option>' + c + '</option>'; }).join('');
   var terms = document.getElementById('dc-t'), frI = document.getElementById('dc-fr'), insI = document.getElementById('dc-in2');
@@ -135,16 +137,25 @@
     sc.sort(function (a, b) { return b[0] - a[0] || (D.rows[a[1]][0] < D.rows[b[1]][0] ? -1 : 1); });
     return sc.slice(0, 60).map(function (x) { return x[1]; });
   }
+  function setPick() {
+    var n = list.querySelectorAll('.dc-it').length, on = list.querySelector('.dc-it.on');
+    if (!n) { pick.hidden = true; return; }
+    pick.hidden = false;
+    if (on) { pick.className = 'dc-pick ok'; pick.innerHTML = '✓ Showing the duty for HSN ' + on.querySelector('.dc-c').textContent + '. Tap another line below to change it.'; }
+    else { pick.className = 'dc-pick'; pick.innerHTML = '👇 Choose one of the products below to see the duty' + '<small>' + (n === 1 ? '1 match found. Tap it to calculate.' : n + ' matches found. Tap the one closest to your product.') + '</small>'; }
+  }
   function renderList(ids) {
-    if (!ids.length) { list.innerHTML = '<div class="dc-empty">No matching tariff lines. Try another word, or the first 4 digits of the HSN code.</div>'; return; }
+    if (!ids.length) { list.innerHTML = '<div class="dc-empty">No matching tariff lines. Try another word, or the first 4 digits of the HSN code.</div>'; setPick(); return; }
     list.innerHTML = ids.map(function (i) {
       var x = D.rows[i];
-      return '<button class="dc-it' + (sel === i ? ' on' : '') + '" data-i="' + i + '"><span class="dc-b">BCD ' + h(x[4] || '?') + '</span><span class="dc-c">' + fc(x[0]) + '</span><div class="dc-d">' + h(x[1]) + '</div><div class="dc-p">' + h(D.paths[x[2]].slice(0, 160)) + '</div></button>';
+      return '<button class="dc-it' + (sel === i ? ' on' : '') + '" data-i="' + i + '"><span class="dc-b">BCD ' + h(x[4] || '?') + '</span><span class="dc-c">' + fc(x[0]) + '</span><div class="dc-d">' + h(x[1]) + '</div><div class="dc-p">' + h(D.paths[x[2]].slice(0, 160)) + '</div><span class="dc-go">' + (sel === i ? '✓ Duty shown' : 'Tap to see duty →') + '</span></button>';
     }).join('');
+    if (ids.length === 1 && sel !== ids[0]) { sel = ids[0]; var b1 = list.querySelector('.dc-it'); b1.classList.add('on'); b1.querySelector('.dc-go').textContent = '✓ Duty shown'; recalc(); }
+    setPick();
   }
-  list.addEventListener('click', function (e) { var b = e.target.closest('.dc-it'); if (!b) return; sel = +b.getAttribute('data-i'); [].forEach.call(list.querySelectorAll('.dc-it'), function (n) { n.classList.toggle('on', n === b); }); recalc(); if (window.innerWidth < 960) out.scrollIntoView({ behavior: 'smooth' }); });
+  list.addEventListener('click', function (e) { var b = e.target.closest('.dc-it'); if (!b) return; sel = +b.getAttribute('data-i'); [].forEach.call(list.querySelectorAll('.dc-it'), function (n) { n.classList.toggle('on', n === b); n.querySelector('.dc-go').textContent = n === b ? '✓ Duty shown' : 'Tap to see duty →'; }); setPick(); recalc(); if (window.innerWidth < 960) out.scrollIntoView({ behavior: 'smooth' }); });
   var tm;
-  q.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { if (!D) return; var t = q.value.trim(); if (!t) { list.innerHTML = '<div class="dc-empty">Start typing an HSN code or a product name.</div>'; return; } renderList(search(t)); }, 160); });
+  q.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { if (!D) return; var t = q.value.trim(); if (!t) { list.innerHTML = '<div class="dc-empty">Start typing an HSN code or a product name.</div>'; setPick(); return; } renderList(search(t)); }, 160); });
 
   function recalc() {
     window.YAM_DC_LAST = null; setTimeout(function () { try { document.dispatchEvent(new Event('yam-dc')); } catch (e) {} }, 0);
@@ -271,6 +282,6 @@
     D = j; build();
     list.innerHTML = '<div class="dc-empty">Start typing an HSN code or a product name.</div>';
     var m = location.hash.match(/hs=(\d{4,8})/);
-    if (m) { q.value = m[1]; renderList(search(m[1])); var i = D.rows.findIndex(function (x) { return x[0].indexOf(m[1]) === 0; }); if (i >= 0) { sel = i; recalc(); } }
+    if (m) { q.value = m[1]; var i = D.rows.findIndex(function (x) { return x[0].indexOf(m[1]) === 0; }); if (i >= 0) sel = i; renderList(search(m[1])); if (i >= 0) recalc(); }
   }).catch(function () { list.innerHTML = '<div class="dc-empty">Could not load the tariff. Please refresh the page.</div>'; });
 })();
