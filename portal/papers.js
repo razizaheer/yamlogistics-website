@@ -17,7 +17,20 @@ window.YamPapers = function (box, api, esc, onOut) {
   function doc(s) { return s.awb.length ? 'AWB ' + s.awb.join(', ') : s.bl ? 'B/L ' + s.bl : s.containers.length ? 'Container ' + s.containers.join(', ') : ''; }
   function route(s) { return s.from && s.to ? s.from + ' \u2192 ' + s.to : s.to || s.from || ''; }
   function status(s) { return s.cleared ? '<span class="pill ok">Customs Cleared ' + day(s.cleared) + '</span>' : s.customs.length && Date.now() - Date.parse(s.date) < 45 * 864e5 ? '<span class="pill">Customs Filed</span>' : ''; }
-  function icon(s) { return '<span class="mi" title="' + esc(s.mode) + '">' + (s.mode === 'Air' ? '&#9992;&#65039;' : s.mode === 'Sea' ? '&#128674;' : '&#128230;') + '</span>'; }
+  // Outline icons (Tabler, MIT): the plane takes off or lands; the ship leaves the quay for an export and comes in to it for an import.
+  var SHIP = '<path d="M2 20a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1"/><path d="M4 18l-1 -5h18l-2 4"/><path d="M5 13v-6h8l4 6"/><path d="M7 7v-4h-1"/>';
+  var ICON = {
+    AirOut: [24, '<path d="M14.639 10.258l4.83 -1.294a2 2 0 1 1 1.035 3.863l-14.489 3.883l-4.45 -5.02l2.897 -.776l2.45 1.414l2.897 -.776l-3.743 -6.244l2.898 -.777l5.675 5.727"/><path d="M3 21h18"/>'],
+    AirIn: [24, '<path d="M15.157 11.81l4.83 1.295a2 2 0 1 1 -1.036 3.863l-14.489 -3.882l-1.345 -6.572l2.898 .776l1.414 2.45l2.898 .776l-.12 -7.279l2.898 .777l2.052 7.797"/><path d="M3 21h18"/>'],
+    SeaOut: [40, '<path d="M2 3v18"/><g transform="translate(4)">' + SHIP + '</g><path d="M30 10h8m-3 -3l3 3l-3 3"/>'],
+    SeaIn: [40, '<path d="M2 3v18"/><path d="M14 10h-8m3 -3l-3 3l3 3"/><g transform="translate(40) scale(-1 1)">' + SHIP + '</g>']
+  };
+  function icon(s) {
+    var i = s.dir && ICON[s.mode + (s.dir === 'Import' ? 'In' : 'Out')];
+    if (!i) return '<span class="mi" title="' + esc(s.mode) + '">' + (s.mode === 'Air' ? '&#9992;&#65039;' : s.mode === 'Sea' ? '&#128674;' : '&#128230;') + '</span>';
+    var label = esc(s.dir + ' by ' + s.mode.toLowerCase());
+    return '<span class="mi" title="' + label + '"><svg role="img" aria-label="' + label + '" viewBox="0 0 ' + i[0] + ' 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + i[1] + '</svg></span>';
+  }
   function byId(id) { return data.shipments.filter(function (s) { return s.id === id; })[0]; }
   function docsOf(id) { return data.documents.filter(function (d) { return d.ship === id; }).sort(function (a, b) { return ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.title < b.title ? -1 : 1); }); }
 
