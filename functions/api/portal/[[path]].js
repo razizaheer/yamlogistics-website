@@ -6,7 +6,9 @@
  *  GET  /api/portal/shipments        the client's own shipments and document list
  *  GET  /api/portal/file/<id>        one of the client's own files (?dl=1 to download)
  *  POST /api/portal/exit-view        ends a staff preview
- *  Admin (header x-admin-key = ADMIN_KEY secret):
+ *  Admin (header x-admin-key = ADMIN_KEY secret, or the staff session it opens):
+ *  POST /api/portal/admin/login      with the key: opens a two-hour staff session (HttpOnly cookie)
+ *  POST /api/portal/admin/logout     ends the staff session and any preview
  *  GET  /api/portal/admin/clients
  *  POST /api/portal/admin/create     {name, username?, email?, phone?}  -> returns the temporary password once
  *  POST /api/portal/admin/reset      {username}                         -> new temporary password once
@@ -20,15 +22,18 @@ import * as A from '../../_lib/auth.js';
 import * as D from '../../_lib/docs.js';
 
 const J = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
+const cookies = (r, ...list) => { list.forEach((c) => r.headers.append('set-cookie', c)); return r; };
 const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
+// 'key' when the right admin key came with the request, 'session' for an open staff session, else false
 async function adminOk(env, req, ip) {
   const key = env.ADMIN_KEY; if (!key || key.length < 16) return false;
   const given = req.headers.get('x-admin-key') || '';
+  if (!given) return A.csrfOk(req) && (await A.staffOk(env, req)) ? 'session' : false;
   if (await A.limited(env.DB, 'adm:' + ip, 20, 900)) return false;
   const ok = A.safeEq(await A.sha256(given), await A.sha256(key));
   if (ok) await A.clearLimit(env.DB, 'adm:' + ip); // only wrong keys count, so staff can add many documents in a row
-  return ok;
+  return ok ? 'key' : false;
 }
 
 export async function onRequest({ request: req, env }) {
@@ -42,14 +47,17 @@ export async function onRequest({ request: req, env }) {
       const v = await D.previewOf(env, req);
       if (v) return J({ ok: true, client: { username: '', name: v.name, email: '', mustChange: false, kycStatus: 'not_started', kycRef: '', kycAt: '', preview: true } });
       const c = await A.sessionClient(env, req);
-      return c ? J({ ok: true, client: A.publicClient(c) }) : J({ ok: false, error: 'unauthenticated' }, 401);
+      return c ? J({ ok: true, client: A.publicClient(c) }) : J({ ok: false, error: 'unauthenticated', staff: await A.staffOk(env, req) }, 401);
     }
     if (req.method === 'GET' && (path === '/shipments' || path.startsWith('/file/'))) return papers(env, req, url, path);
     if (req.method !== 'POST' && !(req.method === 'GET' && path.startsWith('/admin/')) && !(req.method === 'PUT' && path === '/admin/upload')) return J({ ok: false, error: 'method' }, 405);
 
     if (path.startsWith('/admin/')) {
       if (req.method !== 'GET' && !(req.headers.get('x-yam-portal') === '1')) return J({ ok: false, error: 'csrf' }, 403);
-      if (!(await adminOk(env, req, ip))) return J({ ok: false, error: 'forbidden', message: 'Wrong or missing admin key.' }, 403);
+      if (req.method === 'POST' && path === '/admin/logout') { await A.destroyStaff(env, req); return cookies(J({ ok: true }), A.clearStaff(), D.clearPreview()); }
+      const how = await adminOk(env, req, ip);
+      if (!how) return J({ ok: false, error: 'forbidden', message: 'Wrong or missing admin key.' }, 403);
+      if (req.method === 'POST' && path === '/admin/login') return how === 'key' ? cookies(J({ ok: true }), await A.createStaff(env)) : J({ ok: true });
       return (await adminDocs(env, req, url, path)) || admin(env, req, path);
     }
     if (!A.csrfOk(req)) return J({ ok: false, error: 'csrf' }, 403);
@@ -67,9 +75,8 @@ export async function onRequest({ request: req, env }) {
       await A.clearLimit(env.DB, kU);
       const tok = await A.createSession(env.DB, c.id);
       await env.DB.prepare('UPDATE clients SET last_login=? WHERE id=?').bind(new Date().toISOString(), c.id).run();
-      const out = J({ ok: true, client: A.publicClient(c) }, 200, { 'set-cookie': A.setCookie(tok) });
-      out.headers.append('set-cookie', D.clearPreview());
-      return out;
+      await A.destroyStaff(env, req); // a client signing in on this browser must not leave the staff page open behind them
+      return cookies(J({ ok: true, client: A.publicClient(c) }), A.setCookie(tok), D.clearPreview(), A.clearStaff());
     }
     if (path === '/logout') { await A.destroySession(env.DB, req); return J({ ok: true }, 200, { 'set-cookie': A.clearCookie() }); }
     if (path === '/change-password') {
