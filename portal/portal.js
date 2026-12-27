@@ -41,15 +41,19 @@
       '<a class="tile" href="#" id="pw"><div class="ic">&#128273;</div><h3>Account</h3><p>Signed in as <b>' + esc(c.username) + '</b>. Change your password.</p><span class="pill">Change Password</span></a>') +
       '<div class="tile"><div class="ic">&#128172;</div><h3>Need Help?</h3><p>Missing a document, or something not right? Write to <a href="mailto:queries@yamlogistics.com">queries@yamlogistics.com</a> or call +91 11 4160 3301.</p></div></div>';
     if (!c.preview) document.getElementById('pw').onclick = function (e) { e.preventDefault(); change(c); };
-    window.YamPapers(document.getElementById('papers'), api, esc, function () { login('Your session has ended. Please log in again.'); });
+    window.YamPapers(document.getElementById('papers'), api, esc, function () { if (c.preview) staffPage(); else login('Your session has ended. Please log in again.'); });
   }
   function head(c) {
     who.textContent = c.name; out.hidden = false;
     if (!c.preview || document.getElementById('pv')) return;
-    out.textContent = 'Close Preview';
-    app.insertAdjacentHTML('beforebegin', '<div class="pv" id="pv">Staff preview: this is what ' + esc(c.name) + ' sees after logging in.</div>');
+    // staff only: c.preview comes from the server and is never set for a client's own login
+    app.insertAdjacentHTML('beforebegin', '<div class="pv" id="pv"><button class="btn sm" id="all">&larr; All Clients</button><span>Staff preview: this is what ' + esc(c.name) + ' sees after logging in.</span></div>');
+    document.getElementById('all').onclick = function () { api('/exit-view', {}).then(staffPage); };
   }
+  function staffPage() { location.replace('/portal/admin/'); }
   function route(c) { if (c.mustChange) change(c); else { var n = new URLSearchParams(location.search).get('next'); if (n === 'kyc') { location.replace('/portal/kyc/'); return; } dash(c); } }
-  out.onclick = function () { if (document.getElementById('pv')) return api('/exit-view', {}).then(function () { location.href = '/portal/admin/'; }); api('/logout', {}).then(function () { history.replaceState(null, '', '/portal/'); login(); }); };
-  api('/me').then(function (r) { if (r.ok) route(r.client); else if (r._status === 503) { login(); app.insertAdjacentHTML('afterbegin', '<div class="msg info">' + esc(r.message) + '</div>'); } else login(); });
+  out.onclick = function () { if (document.getElementById('pv')) return api('/admin/logout', {}).then(staffPage); api('/logout', {}).then(function () { history.replaceState(null, '', '/portal/'); login(); }); };
+  api('/me').then(function (r) { if (r.ok) route(r.client); else if (r.staff) staffPage(); else if (r._status === 503) { login(); app.insertAdjacentHTML('afterbegin', '<div class="msg info">' + esc(r.message) + '</div>'); } else login(); });
+  // a page brought back by the Back button is loaded again, so it never shows a preview that has ended
+  window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
 })();
