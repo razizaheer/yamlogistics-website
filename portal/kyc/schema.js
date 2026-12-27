@@ -146,7 +146,7 @@
 
     // --- Authority to act ---
     // The authorisation letter for YAM (CBLR Reg. 10(a)) and, when someone other than an owner / partner / director signs,
-    // the authority letter are asked for in the "Papers to sign" step (see paperSlots in app.js).
+    // the authority letter or board resolution are asked for in the "Papers to sign" step (see paperSlots in app.js).
     if (c === 'govt') add(A, 'poa_govt', 'Authorisation of the officer to sign Customs documents', '', true);
 
     return out;
@@ -156,7 +156,7 @@
   function isPrincipal(p) { return !/^(Authorised|Company Secretary)/.test((p && p.role) || ''); }
 
   function personRoles(S) {
-    // owners, directors, partners; the person who signs with an authority letter gets OUTSIDER as role
+    // owners, directors, partners; the person who signs on somebody else's authority gets OUTSIDER as role
     return {
       pvt: ['Director', 'Managing Director', 'Whole-time Director'],
       pub: ['Director', 'Managing Director', 'Whole-time Director'],
@@ -175,8 +175,8 @@
   var OUTSIDER = 'Authorised Signatory';
 
   /* Who may sign (rules of 27/12/2026):
-   *  - an owner, partner or director signs without any authority letter
-   *  - someone else may sign with an authority letter from a director / partner, plus that person's PAN and Aadhaar
+   *  - an owner, partner or director signs without any authority letter or board resolution
+   *  - someone else may sign with a board resolution (companies) or an authority letter from one partner (other bodies), plus that person's PAN and Aadhaar
    *  - a proprietor, an individual and a government office cannot authorise someone else here */
   function canAuthorise(c) { return !/^(proprietorship|individual|govt)$/.test(c); }
 

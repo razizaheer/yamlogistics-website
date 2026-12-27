@@ -1,8 +1,11 @@
 /* The letters a client signs. One text per letter, used for the on-screen view, the Word file and the PDF.
  * build(id, d) returns [style, text] rows. Anything not filled in stays as a [BLANK].
  *   auth      - YAM's own authorisation letter to Customs (CBLR 2018, reg. 10(a)); every client; one version per YAM office
- *   authority - only when the person who signs is not an owner, partner or director
- * d.signers = who signs the KYC papers, d.givers = the directors / partners who sign the authority letter: [{name, role, din}] */
+ *   authority - firms, LLPs and other bodies: when the person who signs is not an owner or partner
+ *   resolution - companies: when the person who signs is not a director. Companies Act, 2013, s. 21: an officer or employee signs for
+ *               the company when the Board has authorised them. Given as a certified true copy of the resolution passed at a Board
+ *               meeting; a One Person Company with one director enters it in the minutes book instead (s. 122(4)).
+ * d.signers = who signs the KYC papers, d.givers = the partner who signs the authority letter, or the director who certifies the resolution: [{name, role, din}] */
 (function (root) {
   'use strict';
   var OFFICES = {
@@ -11,7 +14,8 @@
   };
   var LIST = [
     { id: 'auth', name: 'Authorisation letter for YAM Logistics', file: 'YAM-authorisation-letter' },
-    { id: 'authority', name: 'Authority letter', file: 'Authority-letter' }
+    { id: 'authority', name: 'Authority letter', file: 'Authority-letter' },
+    { id: 'resolution', name: 'Board resolution', file: 'Board-resolution' }
   ];
   var POWERS = 'the KYC form and KYC documents, the letter authorising the Customs Broker, and all declarations, bonds, undertakings and letters needed for the import and export of goods, before Customs, DGFT, ICEGATE and any other authority';
   var join = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
@@ -42,6 +46,24 @@
       return r;
     }
     var g = people(d.givers, 'NAME'), s = people(d.signers, 'NAME OF THE PERSON AUTHORISED')[0], what = d.role === 'import' ? 'import' : d.role === 'export' ? 'export' : 'import and export', many = g.length > 1;
+    if (id === 'resolution') {
+      var c = g[0], act = d.indian !== false, lic = off.licence, cin = d.regNo ? ' (' + d.regLabel + ' ' + d.regNo + ')' : '';
+      add('note', 'On the company\'s letterhead');
+      add('title', d.soleDirector ? 'CERTIFIED TRUE COPY OF THE RESOLUTION OF THE SOLE DIRECTOR' : 'CERTIFIED TRUE COPY OF THE BOARD RESOLUTION');
+      add('center', d.soleDirector ? 'Resolution of the sole director of ' + N + cin + ', entered in the minutes book of the company and signed and dated by the director on ____ /____ /________'
+        : 'Passed at the meeting of the Board of Directors of ' + N + cin + ' held on ____ /____ /________ at ____ : ____ AM / PM at ____________________________');
+      add('b', 'Authority to sign KYC and Customs papers in favour of YAM Logistics Pvt. Ltd.');
+      add('p', 'RESOLVED THAT' + (act ? ', under section 21 and other applicable provisions of the Companies Act, 2013,' : '') + ' ' + s.name + ', ' + s.role + ' of the Company, PAN ' + (s.pan || '[PAN]') + ', is authorised to sign for and on behalf of the Company:');
+      add('n', '1.  the KYC form, KYC documents and declarations given to YAM Logistics Pvt. Ltd., Customs Broker, licence no. ' + lic + ';');
+      add('n', '2.  the letter to Customs authorising YAM Logistics Pvt. Ltd. to act as the Customs Broker of the Company for the ' + what + ' of its goods, under Regulation 10(a) of the Customs Brokers Licensing Regulations, 2018; and');
+      add('n', '3.  all declarations, bonds, undertakings and letters needed for these purposes before Customs, DGFT, ICEGATE and any other authority.');
+      add('p', 'RESOLVED FURTHER THAT what ' + s.name + ' signs under this authority binds the Company, until the Board withdraws the authority and YAM Logistics Pvt. Ltd. is informed in writing.');
+      add('p', 'RESOLVED FURTHER THAT ' + (d.soleDirector ? 'the director' : 'any director or the company secretary') + ' may certify a true copy of this resolution and give it to YAM Logistics Pvt. Ltd. and to Customs.');
+      add('gap'); add('p', 'Specimen signature of ' + s.name + ':'); add('gap'); add('sign', '_______________________________');
+      add('gap'); add('b', 'Certified true copy'); add('b', 'For ' + N); add('gap'); add('gap');
+      add('sign', '_______________________________'); add('sign', 'Signature and company stamp'); add('sign', 'Name: ' + c.name); add('sign', 'Designation: ' + c.role + (d.dinLabel ? '        ' + d.dinLabel + ': ' + (c.din || '________________') : '')); add('sign', 'Date: ____ /____ /________        Place: ________________');
+      return r;
+    }
     add('note', 'On your letterhead');
     add('title', 'AUTHORITY LETTER');
     add('left', 'Date: ____ /____ /________'); add('gap');
