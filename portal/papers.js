@@ -90,8 +90,8 @@ window.YamPapers = function (box, api, esc, onOut, opt) {
     var links = ix.link(s);
     return '<div class="top2 ans">' + icon(s) + '<div class="grow"><h2>' + esc(STAFF ? s.company : name(s)) + '</h2><div><small class="h">' + esc([STAFF ? name(s) : '', s.dir + (s.mode ? ' by ' + s.mode.toLowerCase() : ''), route(s), day(s.date)].filter(Boolean).join(' \u00b7 ')) + '</small></div></div>' + (d.length > 1 ? '<button class="btn sun" data-zip="' + esc(s.id) + '">Download All ' + d.length + ' Papers</button>' : '') + '</div><div class="zmsg"></div>' +
       '<div class="cols"><div>' + top.map(function (x) { return docRow(x, true, true); }).join('') + topGap.map(function (g) { return gapRow(g, true); }).join('') +
-      (rest.length ? '<h3>' + (top.length + topGap.length ? 'Other Papers Of This Shipment' : 'Papers Of This Shipment') + '</h3>' + rest.map(function (x) { return docRow(x, true); }).join('') : '') +
       (gap.length ? '<h3>Missing</h3>' + gap.map(function (g) { return gapRow(g); }).join('') : '') +
+      (rest.length ? '<h3>' + (top.length + topGap.length ? 'Other Papers Of This Shipment' : 'Papers Of This Shipment') + '</h3>' + rest.map(function (x) { return docRow(x, true); }).join('') : '') +
       (!d.length && !topGap.length ? '<p class="none">No papers have been added for this shipment yet.</p>' : '') + '</div>' +
       '<aside class="side"><h3>Numbers On This Shipment</h3><dl>' + keys.map(function (k) { return '<dt>' + F.ONE[k] + '</dt><dd>' + side[k].map(function (n) { return '<button class="lk" data-q="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</dd>'; }).join('') + '</dl>' +
       links.map(function (l) { return '<h3>' + (l.why === 'in' ? 'These Goods Came In On' : 'Re-Exported On') + '</h3><a class="lk" href="#s/' + esc(l.s.id) + '">' + esc([name(l.s), day(l.s.date)].join(', ')) + '</a>'; }).join('') +
