@@ -58,7 +58,9 @@ export async function onRequest({ request: req, env }) {
       const how = await adminOk(env, req, ip);
       if (!how) return J({ ok: false, error: 'forbidden', message: 'Wrong or missing admin key.' }, 403);
       if (req.method === 'POST' && path === '/admin/login') return how === 'key' ? cookies(J({ ok: true }), await A.createStaff(env)) : J({ ok: true });
-      return (await adminDocs(env, req, url, path)) || admin(env, req, path);
+      const r = (await adminDocs(env, req, url, path)) || (await admin(env, req, path));
+      // a staff page opened before staff sessions existed still sends the key: a preview started there opens a session too, so All Clients works
+      return how === 'key' && path === '/admin/view' && r.ok ? cookies(r, await A.createStaff(env)) : r;
     }
     if (!A.csrfOk(req)) return J({ ok: false, error: 'csrf' }, 403);
     const b = await req.json().catch(() => ({}));
