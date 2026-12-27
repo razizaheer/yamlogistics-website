@@ -17,7 +17,7 @@ export const SCHEMA = [
 let ready = false;
 export async function ensureSchema(db) { if (ready) return; await db.batch(SCHEMA.map((s) => db.prepare(s))); ready = true; }
 
-export const KINDS = ['yam', 'sb', 'be', 'awb', 'bl', 'inv', 'pl', 'oth'];
+export const KINDS = ['yam', 'sb', 'be', 'awb', 'bl', 'inv', 'pl', 'coo', 'cepa', 'tc', 'acm', 'do', 'oth'];
 export const MIMES = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
 export const fileKey = (acct, id) => `d/${acct}/${id}`;
 const arr = (t) => { try { const v = JSON.parse(t); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -54,7 +54,7 @@ export async function viewer(env, req) {
 }
 
 // ---- new bills from the invoicing system ----
-const P_KIND = { sb: 'sb', be: 'be', awb: 'awb', bl: 'bl', inv: 'inv' };
+const P_KIND = { sb: 'sb', be: 'be', awb: 'awb', bl: 'bl', inv: 'inv', tc: 'tc', acm: 'acm', do: 'do' };
 const P_NAME = { do: 'Delivery order receipt', tc: 'Terminal charges receipt', acm: 'Airline or cargo receipt', wh: 'Warehouse receipt', rc: 'Receipt' };
 const flat = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const strs = (l) => (Array.isArray(l) ? l : []).filter((x) => x && x.no).map((x) => ({ no: String(x.no), date: String(x.date || '') }));

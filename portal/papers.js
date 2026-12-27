@@ -1,8 +1,8 @@
 // Client portal: shipments and documents (search, filters, shipment page, downloads).
 window.YamPapers = function (box, api, esc, onOut) {
   'use strict';
-  var KIND = { yam: 'YAM Invoices', sb: 'Shipping Bills', be: 'Bills of Entry', awb: 'Air Waybills', bl: 'Bills of Lading', inv: 'Commercial Invoices', pl: 'Packing Lists', oth: 'Other Documents' };
-  var ORDER = ['yam', 'sb', 'be', 'awb', 'bl', 'inv', 'pl', 'oth'], PAGE = 25;
+  var KIND = { yam: 'YAM Invoices', sb: 'Shipping Bills', be: 'Bills of Entry', awb: 'Air Waybills', bl: 'Bills of Lading', inv: 'Commercial Invoices', pl: 'Packing Lists', coo: 'Certificates of Origin', cepa: 'CEPA Certificates', tc: 'Terminal Charge Receipts', acm: 'ACMES Charge Receipts', 'do': 'Delivery Order Receipts', oth: 'Other Documents' };
+  var ORDER = ['yam', 'sb', 'be', 'awb', 'bl', 'inv', 'pl', 'coo', 'cepa', 'tc', 'acm', 'do', 'oth'], PAGE = 25;
   var data = null, st = { tab: 'shipments', q: '', dir: '', mode: '', month: '', kind: '', n: PAGE };
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function day(d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? Number(m[3]) + ' ' + MON[m[2] - 1] + ' ' + m[1] : ''; }
@@ -31,6 +31,25 @@ window.YamPapers = function (box, api, esc, onOut) {
     var label = esc(s.dir + ' by ' + s.mode.toLowerCase());
     return '<span class="mi" title="' + label + '"><svg role="img" aria-label="' + label + '" viewBox="0 0 ' + i[0] + ' 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + i[1] + '</svg></span>';
   }
+  // Outline icons for papers (Tabler, MIT). The colour is the group: blue transport, amber customs, grey goods, green bills and receipts.
+  var PAPER = {
+    awb: ['blue', '<path d="M14.5 6.5l3 -2.9a2.05 2.05 0 0 1 2.9 2.9l-2.9 3l2.5 7.5l-2.5 2.55l-3.5 -6.55l-3 3v3l-2 2l-1.5 -4.5l-4.5 -1.5l2 -2h3l3 -3l-6.5 -3.5l2.5 -2.5l7.5 2.5"/>'],
+    bl: ['blue', '<path d="M12 9v12m-8 -8a8 8 0 0 0 16 0m1 0h-2m-14 0h-2"/><path d="M9 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/>'],
+    sb: ['amber', '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M11.5 21h-4.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v5m-5 6h7m-3 -3l3 3l-3 3"/>'],
+    be: ['amber', '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M5 13v-8a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-5.5m-9.5 -2h7m-3 -3l3 3l-3 3"/>'],
+    inv: ['grey', '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M9 7l1 0"/><path d="M9 13l6 0"/><path d="M13 17l2 0"/>'],
+    pl: ['grey', '<path d="M7 16.5l-5 -3l5 -3l5 3v5.5l-5 3l0 -5.5"/><path d="M2 13.5v5.5l5 3"/><path d="M7 16.545l5 -3.03"/><path d="M17 16.5l-5 -3l5 -3l5 3v5.5l-5 3l0 -5.5"/><path d="M12 19l5 3"/><path d="M17 16.5l5 -3"/><path d="M12 13.5v-5.5l-5 -3l5 -3l5 3v5.5"/><path d="M7 5.03v5.455"/><path d="M12 8l5 -3"/>'],
+    coo: ['grey', '<path d="M12 15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M13 17.5v4.5l2 -1.5l2 1.5v-4.5"/><path d="M10 19h-5a2 2 0 0 1 -2 -2v-10c0 -1.1 .9 -2 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -1 1.73"/><path d="M6 9l12 0"/><path d="M6 12l3 0"/><path d="M6 15l2 0"/>'],
+    cepa: ['grey', '<path d="M10 17l4 -4"/><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M10 13h.01"/><path d="M14 17h.01"/>'],
+    yam: ['green', '<path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16l-3 -2l-2 2l-2 -2l-2 2l-2 -2l-3 2"/><path d="M15 7h-6h1a3 3 0 0 1 0 6h-1l3 3"/><path d="M9 10h6"/>'],
+    tc: ['green', '<path d="M3 21v-13l9 -4l9 4v13"/><path d="M13 13h4v8h-10v-6h6"/><path d="M13 21v-9a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v3"/>'],
+    acm: ['green', '<path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/>'],
+    'do': ['green', '<path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 17h-2v-4m-1 -8h11v12m-4 0h6m4 0h2v-6h-8m0 -5h5l3 5"/><path d="M3 9l4 0"/>']
+  };
+  function paper(kind) {
+    var i = PAPER[kind]; if (!i) return '<span class="mi">&#128196;</span>';
+    return '<span class="mi di ' + i[0] + '" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + i[1] + '</svg></span>';
+  }
   function byId(id) { return data.shipments.filter(function (s) { return s.id === id; })[0]; }
   function docsOf(id) { return data.documents.filter(function (d) { return d.ship === id; }).sort(function (a, b) { return ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (a.title < b.title ? -1 : 1); }); }
 
@@ -40,7 +59,7 @@ window.YamPapers = function (box, api, esc, onOut) {
       // every number is kept with and without its dashes and slashes, so any way of typing it finds the shipment
       s.find = [].concat(s.refs, s.customs.map(function (c) { return c.no; }), s.awb, [s.bl], s.containers, [s.from, s.to, s.goods, s.carrier, s.dir, s.mode, s.bill], d.map(function (x) { return x.no; })).map(flat).join(' ');
     });
-    data.documents.forEach(function (d) { var s = d.ship && byId(d.ship); d.find = flat(d.title) + ' ' + flat(KIND[d.kind]) + ' ' + (s ? s.find : ''); });
+    data.documents.forEach(function (d) { if (!KIND[d.kind]) d.kind = 'oth'; var s = d.ship && byId(d.ship); d.find = flat(d.title) + ' ' + flat(KIND[d.kind]) + ' ' + (s ? s.find : ''); });
   }
   function hit(find, q) {
     var whole = flat(q); if (!whole || find.indexOf(whole) >= 0) return true;
@@ -56,8 +75,8 @@ window.YamPapers = function (box, api, esc, onOut) {
     return '<a class="ship" href="#s/' + esc(s.id) + '">' + icon(s) + '<span class="sa"><b>' + esc(name(s)) + '</b><small>' + esc(facts) + '</small></span><span class="sb"><span>' + esc(route(s)) + '</span><small>' + esc(more) + '</small></span><span class="sc"><span>' + esc([s.dir, day(s.date)].filter(Boolean).join(' \u00b7 ')) + '</span>' + status(s) + '<small>' + count(s.count, 'document') + '</small></span></a>';
   }
   function docRow(d, inShip) {
-    var s = !inShip && d.ship && byId(d.ship), sub = [KIND[d.kind].replace(/s$/, '').replace('Bills', 'Bill'), day(d.date), d.pages ? count(d.pages, 'page') : '', size(d.size), money(d)].filter(Boolean).join(' \u00b7 ');
-    return '<div class="doc"><span class="mi">&#128196;</span><span class="sa"><b>' + esc(d.title) + '</b><small>' + esc(sub) + '</small>' + (s ? '<small><a href="#s/' + esc(s.id) + '">Shipment ' + esc(name(s)) + '</a></small>' : '') + '</span><span class="da"><a class="btn sm" target="_blank" rel="noopener" href="/api/portal/file/' + esc(d.id) + '">View</a> <a class="btn ghost sm" href="/api/portal/file/' + esc(d.id) + '?dl=1" download>Download</a></span></div>';
+    var s = !inShip && d.ship && byId(d.ship), sub = [KIND[d.kind].replace(/s$/, '').replace(/^(Bill|Certificate)s of/, '$1 of'), day(d.date), d.pages ? count(d.pages, 'page') : '', size(d.size), money(d)].filter(Boolean).join(' \u00b7 ');
+    return '<div class="doc">' + paper(d.kind) + '<span class="sa"><b>' + esc(d.title) + '</b><small>' + esc(sub) + '</small>' + (s ? '<small><a href="#s/' + esc(s.id) + '">Shipment ' + esc(name(s)) + '</a></small>' : '') + '</span><span class="da"><a class="btn sm" target="_blank" rel="noopener" href="/api/portal/file/' + esc(d.id) + '">View</a> <a class="btn ghost sm" href="/api/portal/file/' + esc(d.id) + '?dl=1" download>Download</a></span></div>';
   }
 
   function list() {

@@ -38,7 +38,7 @@ var AC=[];
 function acctOpts(cur){return '<option value="">None yet</option>'+AC.map(function(a){return '<option value="'+esc(a.code)+'"'+(a.code===cur?' selected':'')+'>'+esc(a.name)+'</option>'}).join('')}
 function list(){api('/accounts').then(function(r){AC=r.ok?r.accounts:[];if(r.ok){$('ac').innerHTML=acctOpts($('ac').value);
 $('accts').innerHTML=AC.map(function(a){return '<tr><td><b>'+esc(a.name)+'</b></td><td>'+a.ships+'</td><td>'+a.docs+(a.hidden?' <small class="h">('+a.hidden+' hidden)</small>':'')+'</td><td>'+esc(a.logins||'none')+'</td><td style="white-space:nowrap"><button class="btn sm" data-v="view" data-c="'+esc(a.code)+'">View As Client</button> <button class="btn ghost sm" data-v="open" data-c="'+esc(a.code)+'">Manage</button></td></tr>'}).join('')||'<tr><td colspan="5">No clients yet.</td></tr>'}if(r.error!=='forbidden')logins()})}
-var KD={yam:'YAM invoice',sb:'Shipping bill',be:'Bill of entry',awb:'Air waybill',bl:'Bill of lading',inv:'Commercial invoice',pl:'Packing list',oth:'Other'},cur='';
+var KD={yam:'YAM invoice',sb:'Shipping bill',be:'Bill of entry',awb:'Air waybill',bl:'Bill of lading',inv:'Commercial invoice',pl:'Packing list',coo:'Certificate of origin',cepa:'CEPA certificate',tc:'Terminal charges receipt',acm:'ACMES charges receipt','do':'Delivery order receipt',oth:'Other'},cur='';
 function sname(s){return (s.refs.join(', ')||'No reference')+' | '+(s.customs.map(function(c){return c.no}).join(', ')||s.awb.join(', ')||s.bl)+' | '+s.date}
 function manage(code,note){cur=code;api('/account?code='+encodeURIComponent(code)).then(function(r){if(!r.ok)return;var o=$('one');o.hidden=false;
 var by={};r.documents.forEach(function(d){(by[d.ship||'']=by[d.ship||'']||[]).push(d)});
