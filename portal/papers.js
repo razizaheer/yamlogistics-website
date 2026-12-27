@@ -157,7 +157,7 @@ window.YamPapers = function (box, api, esc, onOut, opt) {
       '<div class="filters">' + (STAFF ? '<select id="acct" aria-label="Client">' + options(Object.keys(firms).map(function (k) { return [k, firms[k]]; }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; }), st.acct, 'All Clients') + '</select>' : '') + (st.tab === 'shipments'
         ? '<select id="dir" aria-label="Export or import">' + options([['Export', 'Exports'], ['Import', 'Imports']], st.dir, 'Exports And Imports') + '</select><select id="mode" aria-label="Air or sea">' + options([['Air', 'Air'], ['Sea', 'Sea']], st.mode, 'Air And Sea') + '</select>'
         : '<select id="kind" aria-label="Document type">' + options(kinds.map(function (k) { return [k, KIND[k]]; }), st.kind, 'All Document Types') + '</select>') +
-      '<select id="month" aria-label="Month">' + options(ms, st.month, 'All Months') + '</select><span class="sp"></span><span id="found" aria-live="polite"></span>' + (st.tab === 'shipments' ? '<button class="btn ghost sm" id="csv">Download List</button>' : '') + '</div>' +
+      '<select id="month" aria-label="Month">' + options(ms, st.month, 'All Months') + '</select><span class="sp"></span><span id="found" aria-live="polite"></span>' + (st.tab === 'shipments' ? '<button class="btn ghost sm" id="csv">Download List</button>' + (STAFF ? '<button class="btn ghost sm" id="gaps">Missing Papers List</button>' : '') : '') + '</div>' +
       (data.partial ? '<div class="msg info">Your newest invoices could not be loaded just now. Please refresh in a few minutes.</div>' : '') +
       '<div id="rows"></div><div style="text-align:center;margin-top:14px"><button class="btn ghost" id="more">Show More</button></div></div>';
     document.getElementById('q').oninput = function () { st.q = this.value; st.n = PAGE; find(); };
@@ -166,6 +166,7 @@ window.YamPapers = function (box, api, esc, onOut, opt) {
     box.querySelector('.tabs').onclick = function (e) { var t = e.target.getAttribute('data-t'); if (t && t !== st.tab) { st.tab = t; st.month = ''; st.n = PAGE; home(); } };
     document.getElementById('more').onclick = function () { st.n += PAGE; list(); };
     if (document.getElementById('csv')) document.getElementById('csv').onclick = csv;
+    if (document.getElementById('gaps')) document.getElementById('gaps').onclick = gapList;
     list(); find();
   }
 
@@ -191,6 +192,12 @@ window.YamPapers = function (box, api, esc, onOut, opt) {
     // a leading apostrophe stops a spreadsheet from running text that looks like a formula
     function c(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
     return rows.map(function (r) { return r.map(c).join(','); }).join('\r\n');
+  }
+  // staff: one line for each missing paper of the shipments in the list, for whoever has to find them
+  function gapList() {
+    var dmy = function (d) { return String(d || '').split('-').reverse().join('/'); }, rows = [['Client', 'YAM Bill', 'Shipment Date', 'Type', 'Shipping Bill / Bill Of Entry', 'AWB / BL', 'Client Invoice', 'Missing Paper', 'Its Number']];
+    ships().forEach(function (s) { gapsOf(s).forEach(function (g) { rows.push([s.company, s.bill, dmy(s.date), [s.dir, s.mode].filter(Boolean).join(', '), s.customs.map(function (x) { return x.no; }).join(', '), s.awb.join(', ') || s.bl, s.refs.join(', '), F.ONE[g.k], g.no]); }); });
+    save(new Blob(['\ufeff' + table(rows)], { type: 'text/csv' }), 'YAM-missing-papers.csv');
   }
   function csv() {
     save(new Blob(['\ufeff' + table([['Date', 'Type', 'Mode', 'Your Reference', 'Shipping Bill / Bill Of Entry', 'Cleared On', 'AWB', 'B/L', 'Containers', 'From', 'To', 'Packages', 'Gross Weight (kg)', 'Goods', 'YAM Invoice']].concat(ships().map(function (s) { return [s.date, s.dir, s.mode, s.refs.join(', '), s.customs.map(function (x) { return x.no; }).join(', '), s.cleared, s.awb.join(', '), s.bl, s.containers.join(', '), s.from, s.to, s.pkgs, s.weight, s.goods, s.bill]; })))], { type: 'text/csv' }), 'YAM-shipments.csv');
