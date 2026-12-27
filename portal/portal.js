@@ -50,7 +50,7 @@
     app.insertAdjacentHTML('beforebegin', '<div class="pv" id="pv"><button class="btn sm" id="all">&larr; All Clients</button><span>Staff preview: this is what ' + esc(c.name) + ' sees after logging in.</span></div>');
     document.getElementById('all').onclick = function () { api('/exit-view', {}).then(staffPage); };
   }
-  function staffPage() { location.replace('/portal/admin/'); }
+  function staffPage() { location.replace('/portal/admin/#clients'); }
   function route(c) { if (c.mustChange) change(c); else { var n = new URLSearchParams(location.search).get('next'); if (n === 'kyc') { location.replace('/portal/kyc/'); return; } dash(c); } }
   out.onclick = function () { if (document.getElementById('pv')) return api('/admin/logout', {}).then(staffPage); api('/logout', {}).then(function () { history.replaceState(null, '', '/portal/'); login(); }); };
   api('/me').then(function (r) { if (r.ok) route(r.client); else if (r.staff) staffPage(); else if (r._status === 503) { login(); app.insertAdjacentHTML('afterbegin', '<div class="msg info">' + esc(r.message) + '</div>'); } else login(); });
