@@ -1,5 +1,5 @@
 // made-up data for a layout and navigation check only
-(function(){var S=sessionStorage,g=function(k){return S.getItem(k)||''},R=function(o,s){return Promise.resolve(new Response(JSON.stringify(o),{status:s||200,headers:{'content-type':'application/json'}}))};
+(function(){var S=sessionStorage;if(location.search==='?start')S.setItem('staff','1');var g=function(k){return S.getItem(k)||''},R=function(o,s){return Promise.resolve(new Response(JSON.stringify(o),{status:s||200,headers:{'content-type':'application/json'}}))};
 var A=[{code:'alpha',name:'Alpha Test Company Private Limited',ships:14,docs:14,hidden:0,logins:''},{code:'beta',name:'Beta Test Company',ships:14,docs:14,hidden:0,logins:''}];
 window.fetch=function(u,o){o=o||{};var p=String(u).replace('/api/portal','').split('?')[0],b=o.body&&typeof o.body==='string'?JSON.parse(o.body):{};
 if(p==='/exit-view'){S.removeItem('view');return R({ok:true})}
