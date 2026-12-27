@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Icon check</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/portal/portal.css"></head><body><main id="app"></main><script src="/portal/papers.js"></script><script>
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})};
+var S=[['Export','Air'],['Import','Air'],['Export','Sea'],['Import','Sea'],['Export & Re-export','Sea'],['Re-export','Air'],['','Air'],['','']].map(function(x,i){return {id:'t'+i,date:'2026-01-0'+(i+1),dir:x[0],mode:x[1],refs:['TEST/'+i],customs:[{t:'SB',no:'000000'+i,d:'2026-01-01',c:''}],awb:[],bl:'',containers:[],from:'Port A',to:'Port B',pkgs:1,weight:10,goods:'Test goods',carrier:'',cleared:'2026-01-02',bill:''}});
+YamPapers(document.getElementById('app'),function(){return Promise.resolve({ok:true,shipments:S,documents:[]})},esc,function(){});
+</script></body></html>
