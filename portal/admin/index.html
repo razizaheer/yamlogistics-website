@@ -11,7 +11,7 @@
 <body>
 <header class="top"><img src="/yam-logo.svg" alt="" onerror="this.style.display='none'"><span class="w">YAM <b>Logistics</b> &middot; Portal Admin</span><span class="sp"></span><button class="btn ghost sm" id="bye" hidden>Log Out</button></header>
 <main>
-<form class="card" id="keybox" hidden><h2 style="margin-top:0">Admin Key</h2><p class="lead">Enter the admin key. You stay signed in on this browser for two hours, or until you log out.</p><input id="key" type="password" autocomplete="off" placeholder="Admin key"><div style="margin-top:12px"><button class="btn" id="enter" type="submit">Open</button></div><div id="kmsg"></div></form>
+<form class="card" id="keybox" hidden><h2 style="margin-top:0">Staff Sign-In</h2><p class="lead">Enter your YAM password, the same one as in the YAM HR app. You stay signed in on this browser for two hours, or until you log out.</p><input id="key" type="password" autocomplete="off" placeholder="Password" aria-label="Password"><div style="margin-top:12px"><button class="btn" id="enter" type="submit">Open</button></div><div id="kmsg"></div></form>
 <div id="panel" hidden>
   <h1>Client Logins</h1>
   <div class="card"><h2 style="margin-top:0">Create A Client Login</h2>
@@ -31,7 +31,7 @@ var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 // the staff session is an HttpOnly cookie: the key itself is sent once, to open it, and is not kept
 function gate(m){$('panel').hidden=$('bye').hidden=true;$('keybox').hidden=false;$('kmsg').innerHTML=m?'<div class="msg err">'+esc(m)+'</div>':''}
-function seen(r){if(r.error==='forbidden')gate($('panel').hidden?'':'Your staff session has ended. Please enter the key again.');return r}
+function seen(r){if(r.error==='forbidden')gate($('panel').hidden?'':'Your staff session has ended. Please enter your password again.');return r}
 function api(p,b){var o={method:b?'POST':'GET',headers:{'x-yam-portal':'1'}};if(b){o.headers['content-type']='application/json';o.body=JSON.stringify(b)}return fetch('/api/portal/admin'+p,o).then(function(r){return r.json()}).catch(function(){return{ok:false,message:'No connection.'}}).then(seen)}
 function cred(r,what){return '<div class="msg ok"><b>'+what+'</b> Copy this now: it is shown only once.<div class="cred">Website: yamlogistics.com/portal<br>Username: '+esc(r.username)+'<br>Password: '+esc(r.password)+'</div><small>The client must set a new password on first login.</small></div>'}
 var AC=[];

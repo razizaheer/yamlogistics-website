@@ -7,7 +7,7 @@
  *  GET  /api/portal/file/<id>        one of the client's own files (?dl=1 to download)
  *  POST /api/portal/exit-view        ends a staff preview
  *  Admin (header x-admin-key = ADMIN_KEY secret, or the staff session it opens):
- *  POST /api/portal/admin/login      with the key: opens a two-hour staff session (HttpOnly cookie)
+ *  POST /api/portal/admin/login      with the key or the owner's staff app password: opens a two-hour staff session (HttpOnly cookie)
  *  POST /api/portal/admin/logout     ends the staff session and any preview
  *  GET  /api/portal/admin/clients
  *  POST /api/portal/admin/create     {name, username?, email?, phone?}  -> returns the temporary password once
@@ -26,14 +26,24 @@ const cookies = (r, ...list) => { list.forEach((c) => r.headers.append('set-cook
 const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
 // 'key' when the right admin key came with the request, 'session' for an open staff session, else false
-async function adminOk(env, req, ip) {
+async function adminOk(env, req, ip, login) {
   const key = env.ADMIN_KEY; if (!key || key.length < 16) return false;
   const given = req.headers.get('x-admin-key') || '';
   if (!given) return A.csrfOk(req) && (await A.staffOk(env, req)) ? 'session' : false;
   if (await A.limited(env.DB, 'adm:' + ip, 20, 900)) return false;
   const ok = A.safeEq(await A.sha256(given), await A.sha256(key));
   if (ok) await A.clearLimit(env.DB, 'adm:' + ip); // only wrong keys count, so staff can add many documents in a row
-  return ok ? 'key' : false;
+  return ok || (login && (await ownerOk(env, given, ip))) ? 'key' : false;
+}
+// One password for the owner everywhere: the staff app ("HR" service binding) says whether it is right, nothing is kept here.
+// Stops after four wrong tries, one before the staff app would lock the owner out there.
+async function ownerOk(env, given, ip) {
+  if (!env.HR || (await A.limited(env.DB, 'su:owner', 4, 900))) return false;
+  const r = await env.HR.fetch('https://staff.yamlogistics.com/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ owner: true, pin: given.slice(0, 200) }) }).catch(() => null);
+  const j = r && r.ok ? await r.json().catch(() => ({})) : {};
+  if (j.role !== 'owner') return false;
+  await A.clearLimit(env.DB, 'su:owner'); await A.clearLimit(env.DB, 'adm:' + ip);
+  return true;
 }
 
 export async function onRequest({ request: req, env }) {
@@ -55,8 +65,8 @@ export async function onRequest({ request: req, env }) {
     if (path.startsWith('/admin/')) {
       if (req.method !== 'GET' && !(req.headers.get('x-yam-portal') === '1')) return J({ ok: false, error: 'csrf' }, 403);
       if (req.method === 'POST' && path === '/admin/logout') { await A.destroyStaff(env, req); return cookies(J({ ok: true }), A.clearStaff(), D.clearPreview()); }
-      const how = await adminOk(env, req, ip);
-      if (!how) return J({ ok: false, error: 'forbidden', message: 'Wrong or missing admin key.' }, 403);
+      const how = await adminOk(env, req, ip, req.method === 'POST' && path === '/admin/login');
+      if (!how) return J({ ok: false, error: 'forbidden', message: 'Wrong or missing password.' }, 403);
       if (req.method === 'POST' && path === '/admin/login') return how === 'key' ? cookies(J({ ok: true }), await A.createStaff(env)) : J({ ok: true });
       const r = (await adminDocs(env, req, url, path)) || (await admin(env, req, path));
       // a staff page opened before staff sessions existed still sends the key: a preview started there opens a session too, so All Clients works
