@@ -53,16 +53,6 @@
     { id: 'fta', label: 'Claims preferential duty under a trade agreement (FTA / CEPA)', only: 'import' }
   ];
 
-  var ID_TYPES = [ // Annexure to Circular 9/2010 + Aadhaar (Circular 7/2015)
-    { id: 'passport', label: 'Passport', num: 'Passport number', re: 'passport', addr: true },
-    { id: 'pan', label: 'PAN card', num: 'PAN', re: 'pan', addr: false },
-    { id: 'voter', label: "Voter's Identity card (EPIC)", num: 'EPIC number', re: 'epic', addr: true },
-    { id: 'dl', label: 'Driving licence', num: 'Licence number', re: 'dl', addr: true },
-    { id: 'aadhaar', label: 'Aadhaar (masked copy or DigiLocker)', num: 'Last 4 digits only', re: 'last4', addr: true, aadhaar: true },
-    { id: 'bank', label: 'Bank account statement', num: '', re: '', addr: true },
-    { id: 'ration', label: 'Ration card', num: 'Ration card number', re: '', addr: true }
-  ];
-
   var STATES = [];
   (function () { var g = root.YV ? root.YV.GST_STATE : {}; Object.keys(g).forEach(function (k) { if (k !== '97' && k !== '99') STATES.push(g[k]); }); STATES.sort(); })();
 
@@ -71,13 +61,6 @@
   var NATURE = ['Manufacturer', 'Trader / Distributor', 'Merchant exporter', 'Service provider', 'E-commerce / retail', 'Project / EPC', 'Other'];
   var MODES = ['Sea – FCL', 'Sea – LCL', 'Air', 'Road / ICD', 'Courier', 'Rail'];
   var INCOTERMS = ['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'];
-
-  var COMPLIANCE_Q = [
-    { id: 'denied', q: 'Is the entity, or any director / partner / proprietor, on a DGFT denied-entity list, or has any IEC been suspended or cancelled?' },
-    { id: 'proceedings', q: 'In the last 5 years, has the entity or any of its directors / partners faced a show-cause notice, investigation, penalty, confiscation or prosecution under the Customs Act, FEMA, GST or by DRI / DGGI?' },
-    { id: 'thirdparty', q: 'Will shipments ever be cleared on behalf of another party (a different shipper or consignee from the IEC holder)?' },
-    { id: 'pep', q: 'Is any director / partner / owner a politically exposed person (holds or recently held a senior public office)?' }
-  ];
 
   /* ------------------------------------------------------------------
    * Document slots.
@@ -92,7 +75,7 @@
     var add = function (group, id, label, hint, req, o) { out.push(Object.assign({ id: id, group: group, label: label, hint: hint || '', req: req }, o || {})); };
     var G = 'Identity of the entity', R = 'Tax & trade registrations', P = 'Business premises', A = 'Authority to act', B = 'Banking', L = 'Licences & schemes', O = 'Other';
     var company = c === 'pvt' || c === 'pub' || c === 'opc';
-    var hasEntityPan = c !== 'individual';
+    var hasEntityPan = c !== 'individual' && c !== 'proprietorship'; // their own PAN card is asked for with the person
 
     // --- Identity of the entity (Circular 9/2010 Annexure, by constitution) ---
     if (company) {
@@ -120,7 +103,6 @@
     if (c === 'trust' || c === 'aop') {
       add(G, 'trust_reg', c === 'trust' ? 'Registration certificate' : 'Registration certificate (if registered)', 'Trust / Society / Foundation registration.', c === 'trust' ? 'if' : 'if');
       add(G, 'trust_deed', c === 'trust' ? 'Trust deed / Society bye-laws and Memorandum' : 'Deed / agreement forming the association', 'Full copy.', true);
-      add(G, 'trust_res', 'Resolution of the managing body', 'Resolving to engage a Customs Broker and naming the authorised signatory.', true);
       add(G, 'trust_12a', '12A / 80G / FCRA registration', 'If held.', false);
     }
     if (c === 'govt') {
@@ -131,11 +113,7 @@
       add(G, 'f_india', 'RBI / government approval for the Indian office', 'For liaison, branch or project offices.', 'if');
       add(G, 'f_rep', 'Details of the Indian representative', 'Letter naming the person in India who will sign.', true);
     }
-    if (hasEntityPan) add(G, 'entity_pan', c === 'proprietorship' ? 'PAN card of the proprietor' : (company ? 'PAN allotment letter / PAN card of the company' : 'PAN card of the entity'), 'Clear, full-page copy.', c !== 'foreign');
-    if (c !== 'individual' && c !== 'proprietorship' && c !== 'foreign') {
-      add(G, 'utility_entity', 'Telephone bill (or other utility bill) in the entity\'s name', 'The Annexure asks for a telephone bill; an electricity or broadband bill showing the same address is a sensible substitute.', true);
-    }
-
+    if (hasEntityPan) add(G, 'entity_pan', (company ? 'PAN allotment letter / PAN card of the company' : 'PAN card of the entity'), 'Clear, full-page copy.', c !== 'foreign');
     // --- Tax & trade registrations ---
     add(R, 'iec_cert', 'Importer Exporter Code (IEC) certificate', 'Download from the DGFT website. Include the branch annexure if you have branches.', c !== 'govt' || true);
     if (S.ids && S.ids.gstRegistered === 'yes') {
@@ -153,59 +131,55 @@
 
     add(B, 'cheque', 'Cancelled cheque (or bank letter confirming the account)', 'Name of the account holder and account number must be visible.', true);
 
-    // --- Premises ---
+    // First shipment at Nhava Sheva: JNCH Public Notice 112/2017 also asks for one of these.
+    if (S.office === 'mumbai') add(R, 'gst_ret', 'Latest GST return, income tax return or bank certificate', 'Any one. Nhava Sheva Customs asks for it when you import or export there for the first time.', 'if');
+
+    // --- Address proof of the premises: owned = utility bill; rented = agreement + utility bill in the owner's name ---
     var prem = (S.addr && S.addr.premises) || '';
     if (prem === 'rented') {
-      add(P, 'prem_rent', 'Rent / lease agreement', 'Current and signed, showing the business address and the lease period.', true);
-      add(P, 'prem_owner', 'Landlord\'s ownership proof (utility bill in the landlord\'s name)', 'Latest electricity, water or gas bill, or property tax receipt, in the landlord\'s name for this property.', true);
-      add(P, 'prem_noc', 'NOC from the landlord to use the premises as business address', 'Only if the lease does not already allow business use.', 'if');
+      add(P, 'prem_rent', 'Rent or lease agreement', 'Current and signed, showing the business address and the lease period.', true);
+      add(P, 'prem_owner', 'Utility bill in the name of the owner of the premises', 'Latest electricity, water or gas bill for this address, in the owner\'s name.', true);
+      add(P, 'prem_noc', 'NOC from the owner to use the premises as business address', 'Only if the agreement does not already allow business use.', 'if');
     } else if (prem === 'owned') {
-      add(P, 'prem_own', 'Proof of ownership of the premises', 'Any one: sale deed, property tax receipt, or latest electricity bill in the entity\'s name.', true);
-    } else if (prem) {
-      add(P, 'prem_other', 'Proof of address of the premises', 'A document linking the entity to this address (for example a utility bill, or a letter from the owner / co-working operator).', true);
+      add(P, 'prem_own', 'Utility bill for the premises', 'Latest electricity, water, gas or telephone bill showing this address, in the name of the business or its owner.', true);
     }
 
     // --- Authority to act ---
-    // The authorisation letter itself (CBLR Reg. 10(a)) is generated by this form. A resolution / PoA is needed only when
-    // someone other than a director / partner / proprietor will sign.
-    var outsider = (S.people || []).some(function (p) { return p && p.signatory && !isPrincipal(p); });
-    var T_BR = { label: 'Board resolution format', docx: 'templates/Board-Resolution-Format.docx', pdf: 'templates/Board-Resolution-Format.pdf' };
-    var T_AL = { label: 'Authority letter format', docx: 'templates/Authority-Letter-Format.docx', pdf: 'templates/Authority-Letter-Format.pdf' };
-    var why = outsider ? 'Required because the authorised signatory is not a director / partner. ' : 'Needed only if someone other than a director / partner will sign. ';
-    if (company) add(A, 'poa_board', 'Board resolution / Power of Attorney for the authorised signatory', why + 'Authorising the signatory to deal with Customs and appoint a Customs Broker.', outsider ? true : false, { tpl: T_BR });
-    if (c === 'llp') add(A, 'poa_llp', 'Resolution of partners / Power of Attorney for the authorised signatory', why, outsider ? true : false, { tpl: T_AL });
-    if (c === 'partnership') add(A, 'poa_pship', 'Power of Attorney to the partner / employee who will sign', why + 'If a partner signs, a letter from all partners is acceptable.', outsider ? true : false, { tpl: T_AL });
-    if (c === 'huf' || c === 'trust' || c === 'aop') add(A, 'poa_other', 'Authority letter / resolution for the authorised signatory', why, outsider ? true : false, { tpl: T_AL });
-    if (c === 'foreign') add(A, 'poa_foreign', 'Board resolution / Power of Attorney (apostilled / notarised)', '', true, { tpl: T_BR });
+    // The authorisation letter for YAM (CBLR Reg. 10(a)) and, when someone other than an owner / partner / director signs,
+    // the authority letter are asked for in the "Papers to sign" step (see paperSlots in app.js).
     if (c === 'govt') add(A, 'poa_govt', 'Authorisation of the officer to sign Customs documents', '', true);
 
     return out;
   }
 
-  // People who need an Annexure-style ID proof pack (two documents) — see Circular 9/2010 para 6.
-  function personNeedsId() { return true; }          // every director / partner / proprietor / signatory: ID + photo
   // Principals = owners / directors / partners. Others (company secretary, separate authorised signatories) are not.
   function isPrincipal(p) { return !/^(Authorised|Company Secretary)/.test((p && p.role) || ''); }
 
   function personRoles(S) {
-    var c = C[S.constitution] || {};
-    var r = {
-      pvt: ['Director', 'Managing Director', 'Whole-time Director', 'Company Secretary', 'Authorised Signatory (non-director)'],
-      pub: ['Director', 'Managing Director', 'Whole-time Director', 'Company Secretary', 'Authorised Signatory (non-director)'],
-      opc: ['Director', 'Member / Nominee', 'Authorised Signatory (non-director)'],
-      llp: ['Designated Partner', 'Partner', 'Authorised Signatory (non-partner)'],
-      partnership: ['Managing Partner', 'Partner', 'Authorised Signatory (non-partner)'],
+    // owners, directors, partners; the person who signs with an authority letter gets OUTSIDER as role
+    return {
+      pvt: ['Director', 'Managing Director', 'Whole-time Director'],
+      pub: ['Director', 'Managing Director', 'Whole-time Director'],
+      opc: ['Director', 'Member / Nominee'],
+      llp: ['Designated Partner', 'Partner'],
+      partnership: ['Partner', 'Managing Partner'],
       proprietorship: ['Proprietor'],
       individual: ['Individual'],
-      huf: ['Karta', 'Coparcener', 'Authorised Signatory'],
-      trust: ['Managing Trustee', 'Trustee', 'Secretary / Office Bearer', 'Authorised Signatory'],
-      aop: ['Member / Office Bearer', 'Authorised Signatory'],
-      govt: ['Nodal Officer', 'Authorised Officer'],
-      foreign: ['Director', 'Authorised Representative in India', 'Authorised Signatory']
-    }[S.constitution] || ['Authorised Signatory'];
-    return r;
+      huf: ['Karta', 'Coparcener'],
+      trust: ['Trustee', 'Managing Trustee', 'Secretary / Office Bearer'],
+      aop: ['Member / Office Bearer'],
+      govt: ['Nodal Officer'],
+      foreign: ['Director']
+    }[S.constitution] || ['Director'];
   }
+  var OUTSIDER = 'Authorised Signatory';
 
-  root.YS = { CONSTITUTIONS: CONSTITUTIONS, C: C, ROLES: ROLES, GOODS: GOODS, SCHEMES: SCHEMES, ID_TYPES: ID_TYPES, STATES: STATES, HEARD: HEARD, TURNOVER: TURNOVER, NATURE: NATURE, MODES: MODES, INCOTERMS: INCOTERMS, COMPLIANCE_Q: COMPLIANCE_Q, docSlots: docSlots, personNeedsId: personNeedsId, isPrincipal: isPrincipal, personRoles: personRoles };
+  /* Who may sign (rules of 27/12/2026):
+   *  - an owner, partner or director signs without any authority letter
+   *  - someone else may sign with an authority letter from a director / partner, plus that person's PAN and Aadhaar
+   *  - a proprietor, an individual and a government office cannot authorise someone else here */
+  function canAuthorise(c) { return !/^(proprietorship|individual|govt)$/.test(c); }
+
+  root.YS = { CONSTITUTIONS: CONSTITUTIONS, C: C, ROLES: ROLES, GOODS: GOODS, SCHEMES: SCHEMES, STATES: STATES, HEARD: HEARD, TURNOVER: TURNOVER, NATURE: NATURE, MODES: MODES, INCOTERMS: INCOTERMS, docSlots: docSlots, isPrincipal: isPrincipal, personRoles: personRoles, OUTSIDER: OUTSIDER, canAuthorise: canAuthorise };
   if (typeof module === 'object' && module.exports) module.exports = root.YS;
 })(typeof self !== 'undefined' ? self : this);

@@ -277,6 +277,9 @@ async function aadhaarStatus(env, url) {
 }
 
 /* ---------- submit ---------- */
+// where the client couriers the signed originals: the YAM office chosen in the form (same addresses as OFFICES in portal/kyc/formats.js)
+const COURIER = { delhi: 'YAM Logistics Pvt. Ltd. (KYC Desk), E-51, Kalkaji, LGF, New Delhi - 110019', mumbai: 'YAM Logistics Pvt. Ltd. (KYC Desk), Room No. 51/52, 4th Floor, 179 Commercial Chambers, Yusuf Meherali Road, Masjid Bunder, Mumbai - 400003' };
+const officeName = (d) => ({ delhi: 'Delhi', mumbai: 'Mumbai' })[d.office] || '';
 const MAX_FILE = 12 * 1048576, MAX_TOTAL = 70 * 1048576, MAIL_BUDGET = 14 * 1048576;
 const safeName = (s) => String(s || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 90);
 function summaryHtml(d, links, proofs) {
@@ -284,14 +287,14 @@ function summaryHtml(d, links, proofs) {
   const tag = (ok) => ok ? ' <span style="color:#1a8a4a;font-weight:700">[verified]</span>' : '';
   const E = d.entity || {}, A = d.addr || {}, C = d.contact || {}, vf = d.verify || {};
   const g = (d.ids && d.ids.gstins || []).map((x, i) => esc(x.no) + tag(vf['gst' + i] && vf['gst' + i].status === 'verified' && true)).join(', ');
-  const ppl = (d.people || []).map((p) => `<li><b>${esc(p.name)}</b> - ${esc(p.role)}${p.signatory ? ' (authorised signatory)' : ''}; PAN ${esc(p.pan)}${p.din ? '; DIN ' + esc(p.din) : ''}; ID: ${esc(p.idType || '-')} ${esc(p.idNo || '')}${vf['pv' + d.people.indexOf(p)] && vf['pv' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[PAN verified]</b>' : ''}; ${esc(p.mobile || '')} ${esc(p.email || '')}${vf['aad' + (d.people.indexOf(p))] && vf['aad' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[Aadhaar via DigiLocker]</b>' : ''}</li>`).join('');
+  const ppl = (d.people || []).map((p) => `<li><b>${esc(p.name)}</b> - ${esc(p.designation && /^Authorised/.test(p.role || '') ? p.designation + ', not an owner, partner or director' : p.role)}${p.signatory ? ' (authorised signatory)' : p.lead && d.signer === 'out' ? ' (signs the authority letter)' : ''}; PAN ${esc(p.pan)}${p.din ? '; DIN ' + esc(p.din) : ''}${p.idType ? '; ID: ' + esc(p.idType) + ' ' + esc(p.idNo || '') : ''}${vf['pv' + d.people.indexOf(p)] && vf['pv' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[PAN verified]</b>' : ''}; ${esc(p.mobile || '')} ${esc(p.email || '')}${vf['aad' + (d.people.indexOf(p))] && vf['aad' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[Aadhaar via DigiLocker]</b>' : ''}</li>`).join('');
   const comp = Object.entries(d.comp || {}).map(([k, v]) => `<li>${esc(k)}: <b>${esc(v.a)}</b>${v.d ? ' - ' + esc(v.d) : ''}</li>`).join('');
   return `<div style="font:14px/1.5 Arial,sans-serif;color:#14202e;max-width:760px"><h2 style="margin:0 0 4px">New client KYC: ${esc(E.legalName)}</h2><p style="margin:0 0 12px;color:#666">Ref <b>${esc(d.ref)}</b> &middot; ${esc(d.constitutionLabel)} &middot; ${esc(d.role)}</p>
-<table style="border-collapse:collapse">${row('Trade name', esc(E.tradeName))}${row('Registration no.', esc(E.regNo) + tag(vf.cin && vf.cin.status === 'verified'))}${row('PAN', esc(E.pan) + tag(vf.pan && vf.pan.status === 'verified'))}${row('IEC', esc(E.iec) + tag(vf.iec && vf.iec.status === 'verified'))}${row('GSTIN', g)}${row('Udyam', esc(E.udyam))}${row('AD code', esc(E.adCode))}${row('Nature / turnover', esc(E.nature) + ' / ' + esc(E.turnover || '-'))}${row('Address', esc([A.l1, A.l2, A.city, A.state, A.pin].filter(Boolean).join(', ')))}${row('Premises', esc(A.premises) + (A.since ? ' since ' + esc(A.since) : ''))}${row('Other premises', esc(A.branches))}
+<table style="border-collapse:collapse">${row('YAM office', esc(officeName(d)))}${row('Signs the papers', esc((d.signers || []).join('; ')))}${row('In the office photo', esc(d.photoWho))}${row('Trade name', esc(E.tradeName))}${row('Registration no.', esc(E.regNo) + tag(vf.cin && vf.cin.status === 'verified'))}${row('PAN', esc(E.pan) + tag(vf.pan && vf.pan.status === 'verified'))}${row('IEC', esc(E.iec) + tag(vf.iec && vf.iec.status === 'verified'))}${row('GSTIN', g)}${row('Udyam', esc(E.udyam))}${row('AD code', esc(E.adCode))}${row('Nature / turnover', esc(E.nature) + ' / ' + esc(E.turnover || '-'))}${row('Address', esc([A.l1, A.l2, A.city, A.state, A.pin].filter(Boolean).join(', ')))}${row('Premises', esc(A.premises) + (A.since ? ' since ' + esc(A.since) : ''))}${row('Other premises', esc(A.branches))}
 ${row('Contact', esc(C.name) + ', ' + esc(C.designation))}${row('Email', esc(C.email) + tag(vf.email && vf.email.status === 'verified'))}${row('Mobile', esc(C.mobile) + tag(vf.mobile && vf.mobile.status === 'verified'))}${row('Accounts email', esc(C.accountsEmail))}
 ${row('Goods', esc((d.goods || []).join(', ')))}${row('Schemes', esc((d.schemes || []).join(', ') || 'none'))}${row('Export GST route', esc({ lut: 'Under LUT', refund: 'IGST paid, refund claimed (no LUT)', both: 'Both LUT and IGST refund' }[d.trade && d.trade.exportGst] || ''))}${row('HS / products', esc(d.trade && d.trade.hs))}${row('Countries', esc(d.trade && d.trade.countries))}${row('Ports / modes', esc(((d.trade && d.trade.ports) || []).join(', ') + ' / ' + ((d.trade && d.trade.modes) || []).join(', ')))}
 ${row('Bank', esc(d.bank && d.bank.name) + ' ' + esc(d.bank && d.bank.branch) + ', A/c ' + esc(d.bank && d.bank.acct) + ', IFSC ' + esc(d.bank && d.bank.ifsc) + ', holder ' + esc(d.bank && d.bank.holder) + tag(vf.bank && vf.bank.status === 'verified'))}</table>
-<h3>People</h3><ul>${ppl}</ul><h3>Declarations</h3><ul>${comp}</ul>
+<h3>People</h3><ul>${ppl}</ul>${comp ? '<h3>Declarations</h3><ul>' + comp + '</ul>' : ''}
 <h3>Documents (${(d.files || []).length})</h3><ol>${(d.files || []).map((f) => `<li>${esc(f.slot)} - ${esc(f.name)} (${Math.round(f.size / 1024)} KB)</li>`).join('')}</ol>
 ${links.length ? '<h3>Large files (download links valid 14 days)</h3><ul>' + links.map((l) => `<li><a href="${esc(l.url)}">${esc(l.name)}</a></li>`).join('') + '</ul>' : ''}
 <p style="color:#666;font-size:12px">Verification marks above come from live provider checks made by the form. Items without a mark were checked for format only. Physical signed copy to follow by courier.</p></div>`;
@@ -311,6 +314,17 @@ async function submit(env, req, origin) {
   if (!V.isEmail(d.contact && d.contact.email)) errs.push('email');
   (d.ids && d.ids.gstins || []).forEach((g) => { if (g.no && !V.isGSTIN(g.no)) errs.push('GSTIN'); });
   if (!(d.consent && d.consent.true && d.consent.verify && d.consent.appoint)) errs.push('consent');
+  // the form of 27/12/2026 (flow 2). A page opened before that date still sends the older set, which is accepted as it was.
+  if (d.flow === 2) {
+    if (!COURIER[d.office]) errs.push('YAM office');
+    const have = new Set((d.files || []).map((f) => f && f.slotId)), ppl = d.people || [], outs = ppl.filter((p) => /^(Authorised|Company Secretary)/.test(p.role || ''));
+    if (!have.has('sl_auth')) errs.push('signed authorisation letter');
+    if (!have.has('office_photo')) errs.push('office photo');
+    if (!ppl.some((p) => p.signatory)) errs.push('who signs');
+    if (outs.length && /^(proprietorship|individual|govt)$/.test(d.constitution)) errs.push('who signs');
+    if (outs.length && !have.has('sl_authority')) errs.push('authority letter');
+    if (ppl.some((p, i) => !have.has('ppan_' + i) || !have.has('paad_' + i))) errs.push('PAN and Aadhaar of each person');
+  }
   if (errs.length) return J({ ok: false, message: 'Please check: ' + [...new Set(errs)].join(', ') }, 400);
   // OTP proofs (only trusted if they validate)
   const vf = d.verify || {};
@@ -379,10 +393,10 @@ async function submit(env, req, origin) {
   // email YAM
   const to = (env.MAIL_TO || 'info@yamlogistics.com').split(',').map((s) => s.trim());
   let emailed = true;
-  try { await sendMail(env, { to, replyTo: d.contact.email, subject: `KYC: ${E.legalName} (${d.ref})`, html: summaryHtml(d, links), text: `New KYC submission ${d.ref} from ${E.legalName}. Open this email in HTML view.`, attachments: att }); }
+  try { await sendMail(env, { to, replyTo: d.contact.email, subject: `KYC: ${d.bizName || E.legalName}${officeName(d) ? ', ' + officeName(d) + ' office' : ''} (${d.ref})`, html: summaryHtml(d, links), text: `New KYC submission ${d.ref} from ${E.legalName}. Open this email in HTML view.`, attachments: att }); }
   catch (e) { emailed = false; if (!stored) return J({ ok: false, message: 'We could not deliver your submission. Please try again, or email us directly.' }, 502); }
   // acknowledgement to the client (best effort)
-  try { await sendMail(env, { to: d.contact.email, subject: `We received your KYC (${d.ref})`, text: `Dear ${d.contact.name},\n\nThank you. We have received the KYC for ${E.legalName}. Reference: ${d.ref}.\n\nPlease print the KYC pack PDF you downloaded, sign the covering letter on your letterhead and each document page, and courier it to:\n${env.COURIER_TO || 'YAM Logistics Pvt. Ltd., E-51, Kalkaji, New Delhi - 110019'}\n\nRegards,\n${env.COMPANY_NAME || 'YAM Logistics Pvt. Ltd.'}` }); } catch { }
+  try { await sendMail(env, { to: d.contact.email, subject: `We received your KYC (${d.ref})`, text: `Dear ${d.contact.name},\n\nThank you. We have received the KYC for ${E.legalName}. Reference: ${d.ref}.\n\n${COURIER[d.office] ? 'Please print the KYC pack PDF you downloaded, with the covering note on your letterhead. Get each page signed by the person named on it, add the signed originals of your letters, and courier everything to:' : 'Please print the KYC pack PDF you downloaded, sign the covering letter on your letterhead and each document page, and courier it to:'}\n${COURIER[d.office] || env.COURIER_TO || COURIER.delhi}\n\nRegards,\n${env.COMPANY_NAME || 'YAM Logistics Pvt. Ltd.'}` }); } catch { }
   return J({ ok: true, ref: d.ref, emailed });
 }
 

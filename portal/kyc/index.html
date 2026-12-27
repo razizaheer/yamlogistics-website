@@ -6,21 +6,22 @@
 <title>KYC | Client Portal | YAM Logistics</title>
 <meta name="robots" content="noindex">
 <meta name="description" content="Secure KYC onboarding form for new import and export clients of YAM Logistics Pvt. Ltd., Customs Broker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Source+Serif+4:wght@400;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top">
-  <img id="logo" alt="YAM Logistics">
-  <span class="word" id="word">YAM <b>Logistics</b></span>
-  <span class="sub">Client Portal &middot; KYC</span><a href="/portal/" class="sub" style="margin-left:auto;text-decoration:none">&larr; Dashboard</a>
-</header>
-<main id="app"><noscript>This form needs JavaScript. Please enable it, or email <a href="mailto:queries@yamlogistics.com">queries@yamlogistics.com</a>.</noscript></main>
-<div id="navbar" class="nav" hidden><div class="in"><button class="btn ghost" id="back">Back</button><span class="sp" id="navnote"></span><button class="btn" id="next">Continue</button></div></div>
+<header class="top"><div class="wrap"><img id="logo" src="/yam-logo-white.svg" alt="YAM Logistics"><a href="/portal/">&larr; Client portal</a></div></header>
+<div class="route"><div class="wrap"><ol id="route" aria-label="Progress"></ol></div></div>
+<main id="app"><noscript><div class="wrap">This form needs JavaScript. Please enable it, or email <a href="mailto:queries@yamlogistics.com">queries@yamlogistics.com</a>.</div></noscript></main>
+<div id="navbar" class="nav" hidden><div class="wrap"><span id="navnote"></span><button type="button" class="btn" id="back">Back</button><button type="button" class="btn fill" id="next">Continue</button></div></div>
+<dialog id="dlg" aria-labelledby="dt"><div class="dh"><div><h2 id="dt"></h2><button type="button" class="btn" id="dc">Close</button></div><div class="btns"><button type="button" class="btn" id="dw" data-dl="docx">Word</button><button type="button" class="btn" id="dp" data-dl="pdf">PDF</button></div><p class="say" id="ds" role="status"></p></div><div class="db" id="db"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="config.js"></script>
 <script src="validators.js"></script>
 <script src="schema.js"></script>
+<script src="formats.js"></script>
 <script src="pack.js"></script>
+<script src="sample.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
