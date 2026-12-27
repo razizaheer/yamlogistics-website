@@ -50,8 +50,8 @@
       var c = g[0], act = d.indian !== false, lic = off.licence, cin = d.regNo ? ' (' + d.regLabel + ' ' + d.regNo + ')' : '';
       add('note', 'On the company\'s letterhead');
       add('title', d.soleDirector ? 'CERTIFIED TRUE COPY OF THE RESOLUTION OF THE SOLE DIRECTOR' : 'CERTIFIED TRUE COPY OF THE BOARD RESOLUTION');
-      add('center', d.soleDirector ? 'Resolution of the sole director of ' + N + cin + ', entered in the minutes book of the company and signed and dated by the director on ____ /____ /________'
-        : 'Passed at the meeting of the Board of Directors of ' + N + cin + ' held on ____ /____ /________ at ____ : ____ AM / PM at ____________________________');
+      add('center', d.soleDirector ? 'Resolution of the sole director of ' + N + cin + ', entered in the minutes book of the company and signed and dated by the director on ____/____/________'
+        : 'Passed at the meeting of the Board of Directors of ' + N + cin + ' held on ____/____/________ at ____:____ AM / PM at ____________________________');
       add('b', 'Authority to sign KYC and Customs papers in favour of YAM Logistics Pvt. Ltd.');
       add('p', 'RESOLVED THAT' + (act ? ', under section 21 and other applicable provisions of the Companies Act, 2013,' : '') + ' ' + s.name + ', ' + s.role + ' of the Company, PAN ' + (s.pan || '[PAN]') + ', is authorised to sign for and on behalf of the Company:');
       add('n', '1.  the KYC form, KYC documents and declarations given to YAM Logistics Pvt. Ltd., Customs Broker, licence no. ' + lic + ';');
