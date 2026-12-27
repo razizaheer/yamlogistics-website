@@ -11,11 +11,17 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS client_accounts (client_id INTEGER PRIMARY KEY, acct TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS shipments (id TEXT PRIMARY KEY, acct TEXT NOT NULL, date TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL, refs TEXT NOT NULL DEFAULT '[]', customs TEXT NOT NULL DEFAULT '[]', awb TEXT NOT NULL DEFAULT '[]', bl TEXT NOT NULL DEFAULT '', containers TEXT NOT NULL DEFAULT '[]', origin TEXT NOT NULL DEFAULT '', dest TEXT NOT NULL DEFAULT '', pkgs INTEGER, weight REAL, goods TEXT NOT NULL DEFAULT '', carrier TEXT NOT NULL DEFAULT '', cleared TEXT NOT NULL DEFAULT '', bill TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS shipments_acct ON shipments (acct, date)`,
-  `CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, acct TEXT NOT NULL, ship TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL DEFAULT '', pages INTEGER, size INTEGER NOT NULL, mime TEXT NOT NULL DEFAULT 'application/pdf', no TEXT NOT NULL DEFAULT '', total REAL, currency TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, acct TEXT NOT NULL, ship TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL DEFAULT '', pages INTEGER, size INTEGER NOT NULL, mime TEXT NOT NULL DEFAULT 'application/pdf', no TEXT NOT NULL DEFAULT '', total REAL, currency TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT '', staff INTEGER NOT NULL DEFAULT 0, nos TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS documents_acct ON documents (acct, date)`
 ];
+// staff = 1: a paper for the office only, never sent to a client. nos: numbers printed on the paper, as "sb:1234567 awb:..." (for the search).
+const ADDED = ['staff INTEGER NOT NULL DEFAULT 0', "nos TEXT NOT NULL DEFAULT ''"];
 let ready = false;
-export async function ensureSchema(db) { if (ready) return; await db.batch(SCHEMA.map((s) => db.prepare(s))); ready = true; }
+export async function ensureSchema(db) {
+  if (ready) return; await db.batch(SCHEMA.map((s) => db.prepare(s)));
+  try { await db.prepare('SELECT staff, nos FROM documents LIMIT 1').first(); } catch (e) { for (const c of ADDED) { try { await db.prepare('ALTER TABLE documents ADD COLUMN ' + c).run(); } catch (e2) { /* added by a parallel request */ } } }
+  ready = true;
+}
 
 export const KINDS = ['yam', 'sb', 'be', 'awb', 'bl', 'inv', 'pl', 'coo', 'cepa', 'tc', 'acm', 'do', 'oth'];
 export const MIMES = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
@@ -23,7 +29,7 @@ export const fileKey = (acct, id) => `d/${acct}/${id}`;
 const arr = (t) => { try { const v = JSON.parse(t); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 export const shipOut = (s) => ({ id: s.id, date: s.date, dir: s.dir, mode: s.mode, refs: arr(s.refs), customs: arr(s.customs), awb: arr(s.awb), bl: s.bl, containers: arr(s.containers), from: s.origin, to: s.dest, pkgs: s.pkgs, weight: s.weight, goods: s.goods, carrier: s.carrier, cleared: s.cleared, bill: s.bill });
-const docOut = (d) => ({ id: d.id, ship: d.ship || '', kind: d.kind, title: d.title, date: d.date, pages: d.pages, size: d.size, no: d.no, total: d.total, currency: d.currency });
+const docOut = (d) => ({ id: d.id, ship: d.ship || '', kind: d.kind, title: d.title, date: d.date, pages: d.pages, size: d.size, no: d.no, total: d.total, currency: d.currency, nos: d.nos || '' });
 
 export const account = (db, code) => db.prepare('SELECT code, name, inv_client FROM accounts WHERE code=?').bind(String(code || '')).first();
 
@@ -90,12 +96,26 @@ export async function listAll(env, acct) {
   const db = env.DB;
   const [s, d, live] = await Promise.all([
     db.prepare('SELECT * FROM shipments WHERE acct=?').bind(acct.code).all(),
-    db.prepare('SELECT * FROM documents WHERE acct=? AND hidden=0').bind(acct.code).all(),
+    db.prepare('SELECT * FROM documents WHERE acct=? AND hidden=0 AND staff=0').bind(acct.code).all(),
     liveBills(env, acct)]);
   const ships = (s.results || []).map(shipOut), docs = (d.results || []).map(docOut);
   mergeBills(ships, docs, live.bills);
   const newest = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   return { shipments: ships.sort(newest), documents: docs.sort(newest), partial: live.down };
+}
+
+// Staff page only: every client's shipments and papers in one list, office papers included and marked.
+export async function listEverything(env) {
+  const db = env.DB, [a, s, d] = await Promise.all([db.prepare('SELECT code, name, inv_client FROM accounts').all(), db.prepare('SELECT * FROM shipments').all(), db.prepare('SELECT * FROM documents WHERE hidden=0').all()]);
+  const out = { shipments: [], documents: [], partial: false };
+  await Promise.all((a.results || []).map(async (c) => {
+    const ships = (s.results || []).filter((x) => x.acct === c.code).map(shipOut), docs = (d.results || []).filter((x) => x.acct === c.code).map((x) => ({ ...docOut(x), staff: x.staff })), live = await liveBills(env, c);
+    mergeBills(ships, docs, live.bills); if (live.down) out.partial = true;
+    for (const x of [...ships, ...docs]) { x.acct = c.code; x.company = c.name; }
+    out.shipments.push(...ships); out.documents.push(...docs);
+  }));
+  const newest = (x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0);
+  out.shipments.sort(newest); out.documents.sort(newest); return out;
 }
 
 // ---- opening a file ----
@@ -108,7 +128,7 @@ function send(body, name, mime, size, download) {
   return new Response(body, { headers: h });
 }
 // Returns a Response, or null when the file does not exist OR belongs to someone else (the two look the same to the asker).
-export async function openFile(env, acct, id, download, showHidden = false) {
+export async function openFile(env, acct, id, download, showHidden = false, staff = false) {
   const live = /^([ip])(\d{1,12})$/.exec(id);
   if (live) {
     if (!env.INVOICES || !acct.inv_client) return null;
@@ -116,8 +136,8 @@ export async function openFile(env, acct, id, download, showHidden = false) {
     return f ? send(f.bytes, f.name, f.contentType, f.bytes.byteLength, download) : null;
   }
   if (!/^[a-f0-9]{24}$/.test(id) || !env.DOCS) return null;
-  const d = await env.DB.prepare('SELECT id, acct, title, mime, hidden FROM documents WHERE id=? AND acct=?').bind(id, acct.code).first();
-  if (!d || (d.hidden && !showHidden)) return null;
+  const d = await env.DB.prepare('SELECT id, acct, title, mime, hidden, staff FROM documents WHERE id=? AND acct=?').bind(id, acct.code).first();
+  if (!d || (d.hidden && !showHidden) || (d.staff && !staff && !showHidden)) return null;
   const o = await env.DOCS.get(fileKey(d.acct, d.id));
   return o ? send(o.body, d.title, d.mime, o.size, download) : null;
 }
