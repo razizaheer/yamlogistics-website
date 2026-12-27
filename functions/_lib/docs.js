@@ -12,7 +12,9 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS shipments (id TEXT PRIMARY KEY, acct TEXT NOT NULL, date TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL, refs TEXT NOT NULL DEFAULT '[]', customs TEXT NOT NULL DEFAULT '[]', awb TEXT NOT NULL DEFAULT '[]', bl TEXT NOT NULL DEFAULT '', containers TEXT NOT NULL DEFAULT '[]', origin TEXT NOT NULL DEFAULT '', dest TEXT NOT NULL DEFAULT '', pkgs INTEGER, weight REAL, goods TEXT NOT NULL DEFAULT '', carrier TEXT NOT NULL DEFAULT '', cleared TEXT NOT NULL DEFAULT '', bill TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS shipments_acct ON shipments (acct, date)`,
   `CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, acct TEXT NOT NULL, ship TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL DEFAULT '', pages INTEGER, size INTEGER NOT NULL, mime TEXT NOT NULL DEFAULT 'application/pdf', no TEXT NOT NULL DEFAULT '', total REAL, currency TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL DEFAULT '')`,
-  `CREATE INDEX IF NOT EXISTS documents_acct ON documents (acct, date)`
+  `CREATE INDEX IF NOT EXISTS documents_acct ON documents (acct, date)`,
+  // papers staff put on a bill: the yam-papers worker looks inside each one, and a client sees it only once it is cleared here
+  `CREATE TABLE IF NOT EXISTS paper_checks (file_id INTEGER PRIMARY KEY, ok INTEGER NOT NULL, why TEXT NOT NULL DEFAULT '')`
 ];
 let ready = false;
 export async function ensureSchema(db) { if (ready) return; await db.batch(SCHEMA.map((s) => db.prepare(s))); ready = true; }
@@ -93,6 +95,10 @@ export async function listAll(env, acct) {
     db.prepare('SELECT * FROM documents WHERE acct=? AND hidden=0').bind(acct.code).all(),
     liveBills(env, acct)]);
   const ships = (s.results || []).map(shipOut), docs = (d.results || []).map(docOut);
+  if (live.bills.some((b) => (b.papers || []).length)) {
+    const ok = new Set(((await db.prepare('SELECT file_id FROM paper_checks WHERE ok=1').all()).results || []).map((x) => x.file_id));
+    for (const b of live.bills) b.papers = (b.papers || []).filter((p) => ok.has(p.fileId));
+  }
   mergeBills(ships, docs, live.bills);
   const newest = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   return { shipments: ships.sort(newest), documents: docs.sort(newest), partial: live.down };
@@ -112,7 +118,9 @@ export async function openFile(env, acct, id, download, showHidden = false) {
   const live = /^([ip])(\d{1,12})$/.exec(id);
   if (live) {
     if (!env.INVOICES || !acct.inv_client) return null;
-    const n = Number(live[2]), f = live[1] === 'i' ? await env.INVOICES.invoicePdf(Number(acct.inv_client), n) : await env.INVOICES.paper(Number(acct.inv_client), n);
+    const n = Number(live[2]);
+    if (live[1] === 'p' && !(await env.DB.prepare('SELECT 1 FROM paper_checks WHERE file_id=? AND ok=1').bind(n).first())) return null;
+    const f = live[1] === 'i' ? await env.INVOICES.invoicePdf(Number(acct.inv_client), n) : await env.INVOICES.paper(Number(acct.inv_client), n);
     return f ? send(f.bytes, f.name, f.contentType, f.bytes.byteLength, download) : null;
   }
   if (!/^[a-f0-9]{24}$/.test(id) || !env.DOCS) return null;
