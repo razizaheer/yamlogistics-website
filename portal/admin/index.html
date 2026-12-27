@@ -73,5 +73,5 @@ window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()}
 fetch('/api/portal/exit-view',{method:'POST',headers:{'x-yam-portal':'1','content-type':'application/json'},body:'{}'}).catch(function(){}).then(list);
 })();
 </script>
-</body>
+<script>/* test copy: signs in with the made-up key */if(location.search==='?start')setTimeout(function(){document.getElementById('key').value='made-up-test-key-000';document.getElementById('enter').click()},1500)</script></body>
 </html>
