@@ -11,7 +11,7 @@
     who.textContent = ''; out.hidden = true;
     app.innerHTML = '<div class="card login"><h1>Client Login</h1><p class="lead">Use the username and password given to you by YAM Logistics.</p>' + (msg ? '<div class="msg err">' + esc(msg) + '</div>' : '') +
       '<form id="f"><label for="u">Username</label><input id="u" autocomplete="username" autocapitalize="none" required><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required><div style="margin-top:18px"><button class="btn" id="go">Log In</button></div></form>' +
-      '<p><small class="h">Forgot your password or need access? Write to <a href="mailto:queries@yamlogistics.com">queries@yamlogistics.com</a> or call +91 11 4160 3301.</small></p></div>';
+      '<p><small class="h">Forgot your password or need access? Write to <a href="mailto:queries@yamlogistics.com">queries@yamlogistics.com</a> or call +91 11 4160 3301.</small></p></div><p class="foot"><a href="/portal/admin/">YAM Staff</a></p>';
     document.getElementById('f').onsubmit = function (e) {
       e.preventDefault(); var b = document.getElementById('go'); b.disabled = true; b.textContent = 'Checking...';
       api('/login', { username: document.getElementById('u').value, password: document.getElementById('p').value }).then(function (r) {

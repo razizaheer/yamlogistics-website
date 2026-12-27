@@ -161,6 +161,7 @@ window.YamPapers = function (box, api, esc, onOut) {
     if (r._status === 401) return onOut();
     if (!r.ok) { box.innerHTML = '<div class="msg err">' + esc(r.message || 'Your shipments could not be loaded.') + ' <a href="/portal/">Try Again</a></div>'; return; }
     if (!r.shipments.length && !r.documents.length) { box.innerHTML = '<div class="card">Your shipments and documents will appear here once YAM Logistics adds them.</div>'; return; }
+    if (!r.shipments.length) st.tab = 'documents'; // papers without a shipment: open on them, not on an empty list
     data = r; prepare(); draw();
   });
   window.onhashchange = function () { if (document.body.contains(box)) draw(); };

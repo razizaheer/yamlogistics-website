@@ -29,12 +29,11 @@ export async function ensureSchema(db) {
   try { await db.prepare('SELECT v FROM attempts LIMIT 1').first(); } catch (e) { try { await db.prepare('ALTER TABLE attempts ADD COLUMN v TEXT').run(); } catch (e2) { /* added by a parallel request */ } }
 }
 
+// counts in one step, so many tries sent at the same moment are all counted
 export async function limited(db, key, max, windowSec) {
   const now = Math.floor(Date.now() / 1000);
-  const r = await db.prepare('SELECT n, reset_at FROM attempts WHERE k=?').bind(key).first();
-  if (!r || r.reset_at < now) { await db.prepare('INSERT OR REPLACE INTO attempts (k,n,reset_at) VALUES (?,?,?)').bind(key, 1, now + windowSec).run(); return false; }
-  await db.prepare('UPDATE attempts SET n=n+1 WHERE k=?').bind(key).run();
-  return r.n + 1 > max;
+  const r = await db.prepare('INSERT INTO attempts (k,n,reset_at) VALUES (?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN reset_at<?3 THEN 1 ELSE n+1 END, v=CASE WHEN reset_at<?3 THEN NULL ELSE v END, reset_at=CASE WHEN reset_at<?3 THEN ?2 ELSE reset_at END RETURNING n').bind(key, now + windowSec, now).first();
+  return r.n > max;
 }
 export const clearLimit = (db, key) => db.prepare('DELETE FROM attempts WHERE k=?').bind(key).run();
 
