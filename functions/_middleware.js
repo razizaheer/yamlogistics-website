@@ -129,6 +129,13 @@ async function cargoKitHome(ctx, url) {
 // 4) Live site: yamlogistics.com goes to https://www.yamlogistics.com (the address Google lists), and the
 //    Cloudflare test address (*.pages.dev) is kept out of search engines so it never competes with it.
 export async function onRequest(ctx) {
+  // TEST COPY ONLY, never merge: this address serves the client portal and nothing else of the website
+  if (ctx.env.TEST_COPY) {
+    const u = new URL(ctx.request.url), h = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
+    if (u.pathname === '/' || u.pathname === '/portal/kyc' || u.pathname.startsWith('/portal/kyc/')) return new Response(null, { status: 302, headers: { Location: '/portal/admin/#clients', ...h } });
+    if (!/^\/(portal\/|api\/portal\/|yam-logo\.svg$|favicon\.svg$)/.test(u.pathname)) return new Response('Not part of this test copy', { status: 404, headers: h });
+    return ctx.next();
+  }
   const res = await route(ctx);
   const host = new URL(ctx.request.url).hostname.toLowerCase();
   if (!host.endsWith('.pages.dev')) return res;

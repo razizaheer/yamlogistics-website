@@ -51,9 +51,16 @@ async function ownerOk(env, given, ip) {
 }
 
 export async function onRequest({ request: req, env }) {
+  const env0 = env;
   const url = new URL(req.url), path = url.pathname.replace(/^\/api\/portal/, '').replace(/\/$/, '') || '/';
   if (!env.DB) return J({ ok: false, error: 'not_configured', message: 'The client portal is being set up. Please try again soon.' }, 503);
   const ip = req.headers.get('cf-connecting-ip') || 'x';
+  // TEST COPY ONLY, never merge: look, never change. No client logins, uploads, links or edits, and the real papers can only be read.
+  if (env.TEST_COPY) {
+    const ok = req.method === 'GET' ? /^\/(me|shipments|file\/[a-z0-9]+|admin\/(page|accounts|account|clients|file\/[a-z0-9]+))$/ : req.method === 'POST' ? /^\/(exit-view|logout|admin\/(login|logout|view))$/ : /^$/;
+    if (!ok.test(path)) return J({ ok: false, error: 'test_copy', message: 'This is a test copy, so nothing can be changed here.' }, 403);
+    env = { DB: env.DB, HR: env.HR, INVOICES: env.INVOICES, ADMIN_KEY: env.ADMIN_KEY, SIGNING_SECRET: env.SIGNING_SECRET, DOCS: env.DOCS && { get: (k) => env0.DOCS.get(k) } };
+  }
   try {
     await A.ensureSchema(env.DB);
     await D.ensureSchema(env.DB);
