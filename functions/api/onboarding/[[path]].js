@@ -31,8 +31,8 @@ function randCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); r
 /* ---------- config ---------- */
 const flags = (env) => ({
   otp: { email: !!(secretOf(env) && (env.RESEND_API_KEY || env.EMAIL)), sms: !!(secretOf(env) && env.SMS_WEBHOOK_URL), whatsapp: !!(secretOf(env) && env.WA_TOKEN && env.WA_PHONE_ID && env.WA_OTP_TEMPLATE) },
-  verify: (env.VERIFY_KEY && env.SIGNING_SECRET) ? { pan: true, gstin: true, iec: !!env.VERIFY_ENDPOINTS, cin: true, bank: true } : {},
-  aadhaar: !!(env.VERIFY_KEY && env.DIGILOCKER_ENABLED === '1'),
+  verify: !env.SIGNING_SECRET ? {} : cfOn(env) ? { pan: true, gstin: true, iec: false, cin: true, bank: true } : env.VERIFY_KEY ? { pan: true, gstin: true, iec: !!env.VERIFY_ENDPOINTS, cin: true, bank: true } : {},
+  aadhaar: !!((cfOn(env) || env.VERIFY_KEY) && env.DIGILOCKER_ENABLED === '1'),
   turnstileSiteKey: env.TURNSTILE_SITE_KEY || ''
 });
 
@@ -118,6 +118,98 @@ async function proofValid(env, kind, to, proof) {
   return safeEq(await hmac(secretOf(env), ['proof', kind, to, exp].join('|')), sig || '');
 }
 
+/* ---------- Cashfree Secure ID adapter ----------
+ * Switched on when CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET are set (Pages secrets). Optional:
+ *  CASHFREE_PUBLIC_KEY  - PEM from Developers > Two-Factor Authentication > Public Key; adds the x-cf-signature header.
+ *  CASHFREE_BASE        - defaults to https://api.cashfree.com/verification (set the sandbox URL or a fixed-IP relay here).
+ *  CASHFREE_RELAY_TOKEN - sent as x-relay-token when CASHFREE_BASE points at our own relay.
+ * IEC is not offered by Cashfree, so IEC stays "format checked" only.
+ */
+const cfOn = (env) => !!(env.CASHFREE_CLIENT_ID && env.CASHFREE_CLIENT_SECRET);
+const cfBase = (env) => (env.CASHFREE_BASE || 'https://api.cashfree.com/verification').replace(/\/$/, '');
+let cfKeyCache = null;
+async function cfSignature(env) {
+  if (!env.CASHFREE_PUBLIC_KEY) return '';
+  if (!cfKeyCache || cfKeyCache.pem !== env.CASHFREE_PUBLIC_KEY) {
+    const b64 = String(env.CASHFREE_PUBLIC_KEY).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+    const der = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    cfKeyCache = { pem: env.CASHFREE_PUBLIC_KEY, key: await crypto.subtle.importKey('spki', der, { name: 'RSA-OAEP', hash: 'SHA-1' }, false, ['encrypt']) };
+  }
+  const data = new TextEncoder().encode(env.CASHFREE_CLIENT_ID + '.' + Math.floor(Date.now() / 1000));
+  const enc = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, cfKeyCache.key, data));
+  let bin = ''; for (const x of enc) bin += String.fromCharCode(x); return btoa(bin);
+}
+async function cfFetch(env, path, { method = 'POST', body } = {}) {
+  const h = { 'x-client-id': env.CASHFREE_CLIENT_ID, 'x-client-secret': env.CASHFREE_CLIENT_SECRET, 'x-api-version': env.CASHFREE_API_VERSION || '2024-12-01', 'content-type': 'application/json' };
+  const sig = await cfSignature(env); if (sig) h['x-cf-signature'] = sig;
+  if (env.CASHFREE_RELAY_TOKEN) h['x-relay-token'] = env.CASHFREE_RELAY_TOKEN;
+  const r = await fetch(cfBase(env) + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  return { r, j };
+}
+const cfVid = (p) => (p + '-' + Date.now().toString(36) + '-' + crypto.randomUUID().slice(0, 8)).replace(/[^\w.-]/g, '').slice(0, 50);
+const vproof = async (env, type, echo) => { const exp = Date.now() + 864e5 * 7; return exp + '.' + (await hmac(secretOf(env), ['v', type, echo, exp].join('|'))); };
+async function verifyCashfree(env, b) {
+  let path, body, echo;
+  switch (b.type) {
+    case 'pan': if (!V.isPAN(b.pan)) return J({ ok: false, message: 'Invalid PAN' }, 400); echo = V.up(b.pan); path = '/pan'; body = { pan: echo }; break;
+    case 'gstin': if (!V.isGSTIN(b.gstin)) return J({ ok: false, message: 'Invalid GSTIN' }, 400); echo = V.up(b.gstin); path = '/gstin'; body = { GSTIN: echo }; break;
+    case 'cin': if (!V.isCIN(b.cin)) return J({ ok: false, message: 'Invalid CIN' }, 400); echo = V.up(b.cin); path = '/cin'; body = { verification_id: cfVid('cin'), cin: echo }; break;
+    case 'bank': if (!V.isAccount(b.account) || !V.isIFSC(b.ifsc)) return J({ ok: false, message: 'Invalid account or IFSC' }, 400); echo = String(b.account); path = '/bank-account/sync'; body = { bank_account: echo, ifsc: V.up(b.ifsc) }; break;
+    case 'iec': return J({ ok: false, error: 'not_configured', message: 'IEC is checked by our team from your documents.' });
+    default: return J({ ok: false, message: 'Unknown check' }, 400);
+  }
+  let r, j;
+  try { ({ r, j } = await cfFetch(env, path, { body })); } catch { return J({ ok: false, error: 'provider_down', message: 'The checking service is not reachable right now.' }); }
+  if (!r.ok) {
+    console.log('cashfree', b.type, r.status, j && (j.code || j.type));
+    if (r.status === 400 && /invalid|not_found|not found/i.test((j && (j.code + ' ' + j.message)) || '')) return J({ ok: true, status: 'failed', message: 'No matching record was found for this number.' });
+    return J({ ok: false, error: 'provider_error', message: 'The checking service could not be used just now. You can continue; we will check this ourselves.' });
+  }
+  const failed = (m) => J({ ok: true, status: 'failed', message: m });
+  let name = '';
+  if (b.type === 'pan') {
+    if (j.valid !== true || String(j.pan || '').toUpperCase() !== echo) return failed('No matching record was found for this PAN.');
+    if (j.pan_status && j.pan_status !== 'VALID') return failed('This PAN is shown as ' + String(j.pan_status).toLowerCase() + '.');
+    name = j.registered_name || j.name_pan_card || '';
+  } else if (b.type === 'gstin') {
+    const g = String(j.GSTIN || j.gstin || '').toUpperCase(), st = String(j.gst_in_status || j.status || '');
+    if (j.valid === false || (g && g !== echo)) return failed('No matching record was found for this GSTIN.');
+    if (/cancel|suspend|inactive/i.test(st)) return failed('This GSTIN is shown as ' + st + '.');
+    if (!g && j.valid !== true) return failed('The record could not be confirmed.');
+    name = j.legal_name_of_business || j.legal_name || j.trade_name_of_business || '';
+  } else if (b.type === 'cin') {
+    const c = String(j.cin || '').toUpperCase();
+    if (j.status !== 'VALID' || (c && c !== echo)) return failed('No matching record was found for this CIN.');
+    if (/strike|dissolv|liquidat/i.test(String(j.cin_status || ''))) return failed('This company is shown as ' + j.cin_status + '.');
+    name = j.company_name || '';
+  } else {
+    if (j.account_status !== 'VALID') return failed('The bank could not confirm this account' + (j.account_status_code ? ' (' + String(j.account_status_code).replace(/_/g, ' ').toLowerCase() + ')' : '') + '.');
+    name = j.name_at_bank || '';
+  }
+  const data = { registeredName: b.type === 'bank' ? '' : name, nameAtBank: b.type === 'bank' ? name : '' };
+  return J({ ok: true, status: 'verified', data, proof: await vproof(env, b.type, echo) });
+}
+async function aadhaarStartCashfree(env, b) {
+  const vid = cfVid('dl' + String(b.idx || 0));
+  try {
+    const { r, j } = await cfFetch(env, '/digilocker', { body: { verification_id: vid, document_requested: ['AADHAAR'], redirect_url: env.DIGILOCKER_REDIRECT || 'https://www.yamlogistics.com/portal/kyc/', user_flow: 'signup' } });
+    if (!r.ok || !j.url) { console.log('cashfree dl', r.status, j && j.code); return J({ ok: false, message: 'Could not start DigiLocker.' }); }
+    if (env.DB) await env.DB.prepare('INSERT OR REPLACE INTO attempts (k,n,reset_at,v) VALUES (?,?,?,?)').bind('dl:' + b.ref + ':' + b.idx, 0, Math.floor(Date.now() / 1000) + 3600, vid).run();
+    return J({ ok: true, url: j.url });
+  } catch { return J({ ok: false, message: 'DigiLocker is not reachable.' }); }
+}
+async function aadhaarStatusCashfree(env, ref, idx, vid) {
+  try {
+    const s = await cfFetch(env, '/digilocker?verification_id=' + encodeURIComponent(vid), { method: 'GET' });
+    if (!s.r.ok || s.j.status !== 'AUTHENTICATED') return J({ ok: true, status: 'pending' });
+    const d = await cfFetch(env, '/digilocker/document/AADHAAR?verification_id=' + encodeURIComponent(vid), { method: 'GET' });
+    if (!d.r.ok || (d.j.status && d.j.status !== 'SUCCESS')) return J({ ok: true, status: 'pending' });
+    const exp = Date.now() + 864e5 * 7;
+    return J({ ok: true, status: 'verified', maskedName: d.j.name ? String(d.j.name).replace(/(?<=.{2}).(?=.*\s)/g, '*') : '', proof: exp + '.' + (await hmac(secretOf(env), ['aad', ref, idx, exp].join('|'))) });
+  } catch { return J({ ok: true, status: 'pending' }); }
+}
+
 /* ---------- online verification (provider adapter) ----------
  * Default targets a Surepass-style API (Bearer token, JSON in/out, {success, data}). Paths are overridable through VERIFY_ENDPOINTS
  * ({"pan":"/api/v1/pan/pan", ...}) because they differ between providers and plans - match them to your provider's docs.
@@ -126,6 +218,7 @@ async function proofValid(env, kind, to, proof) {
 const DEFAULT_EP = { pan: '/api/v1/pan/pan', gstin: '/api/v1/corporate/gstin', cin: '/api/v1/corporate/company-details', bank: '/api/v1/bank-verification/', iec: '/api/v1/corporate/iec-details' };
 const pick = (o, keys) => { for (const k of keys) { const v = k.split('.').reduce((a, x) => (a == null ? a : a[x]), o); if (v) return v; } return ''; };
 async function verifyOnline(env, b) {
+  if (cfOn(env) && secretOf(env)) return verifyCashfree(env, b);
   if (!env.VERIFY_KEY || !secretOf(env)) return J({ ok: false, error: 'not_configured', message: 'Online checking is not switched on yet.' });
   const eps = { ...DEFAULT_EP, ...(env.VERIFY_ENDPOINTS ? JSON.parse(env.VERIFY_ENDPOINTS) : {}) };
   const base = (env.VERIFY_BASE || 'https://kyc-api.surepass.io').replace(/\/$/, '');
@@ -155,6 +248,7 @@ async function verifyOnline(env, b) {
 /* ---------- Aadhaar via DigiLocker (provider-hosted consent; we never receive the full number) ---------- */
 async function aadhaarStart(env, b) {
   if (flags(env).aadhaar !== true || !secretOf(env)) return J({ ok: false, message: 'DigiLocker is not switched on.' });
+  if (cfOn(env)) return aadhaarStartCashfree(env, b);
   const eps = env.DIGILOCKER_ENDPOINTS ? JSON.parse(env.DIGILOCKER_ENDPOINTS) : { init: '/api/v1/digilocker/initialize' };
   const base = (env.VERIFY_BASE || 'https://kyc-api.surepass.io').replace(/\/$/, '');
   try {
@@ -169,6 +263,7 @@ async function aadhaarStatus(env, url) {
   const ref = url.searchParams.get('ref'), idx = url.searchParams.get('idx');
   const row = env.DB ? await env.DB.prepare('SELECT v FROM attempts WHERE k=? AND reset_at>?').bind('dl:' + ref + ':' + idx, Math.floor(Date.now() / 1000)).first() : null; const cid = row && row.v;
   if (!cid) return J({ ok: true, status: 'pending' });
+  if (cfOn(env)) return aadhaarStatusCashfree(env, ref, idx, cid);
   const eps = env.DIGILOCKER_ENDPOINTS ? JSON.parse(env.DIGILOCKER_ENDPOINTS) : { status: '/api/v1/digilocker/status/' };
   const base = (env.VERIFY_BASE || 'https://kyc-api.surepass.io').replace(/\/$/, '');
   try {
@@ -182,6 +277,9 @@ async function aadhaarStatus(env, url) {
 }
 
 /* ---------- submit ---------- */
+// where the client couriers the signed originals: the YAM office chosen in the form (same addresses as OFFICES in portal/kyc/formats.js)
+const COURIER = { delhi: 'YAM Logistics Pvt. Ltd. (KYC Desk), E-51, Kalkaji, LGF, New Delhi - 110019', mumbai: 'YAM Logistics Pvt. Ltd. (KYC Desk), Room No. 51/52, 4th Floor, 179 Commercial Chambers, Yusuf Meherali Road, Masjid Bunder, Mumbai - 400003' };
+const officeName = (d) => ({ delhi: 'Delhi', mumbai: 'Mumbai' })[d.office] || '';
 const MAX_FILE = 12 * 1048576, MAX_TOTAL = 70 * 1048576, MAIL_BUDGET = 14 * 1048576;
 const safeName = (s) => String(s || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 90);
 function summaryHtml(d, links, proofs) {
@@ -189,14 +287,14 @@ function summaryHtml(d, links, proofs) {
   const tag = (ok) => ok ? ' <span style="color:#1a8a4a;font-weight:700">[verified]</span>' : '';
   const E = d.entity || {}, A = d.addr || {}, C = d.contact || {}, vf = d.verify || {};
   const g = (d.ids && d.ids.gstins || []).map((x, i) => esc(x.no) + tag(vf['gst' + i] && vf['gst' + i].status === 'verified' && true)).join(', ');
-  const ppl = (d.people || []).map((p) => `<li><b>${esc(p.name)}</b> - ${esc(p.role)}${p.signatory ? ' (authorised signatory)' : ''}; PAN ${esc(p.pan)}${p.din ? '; DIN ' + esc(p.din) : ''}; ID: ${esc(p.idType || '-')} ${esc(p.idNo || '')}${vf['pv' + d.people.indexOf(p)] && vf['pv' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[PAN verified]</b>' : ''}; ${esc(p.mobile || '')} ${esc(p.email || '')}${vf['aad' + (d.people.indexOf(p))] && vf['aad' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[Aadhaar via DigiLocker]</b>' : ''}</li>`).join('');
+  const ppl = (d.people || []).map((p) => `<li><b>${esc(p.name)}</b> - ${esc(p.designation && /^Authorised/.test(p.role || '') ? p.designation + ', not an owner, partner or director' : p.role)}${p.signatory ? ' (authorised signatory)' : p.lead && d.signer === 'out' ? /^(pvt|pub|opc|foreign)$/.test(d.constitution) ? ' (certifies the board resolution)' : ' (signs the authority letter)' : ''}; PAN ${esc(p.pan)}${p.din ? '; DIN ' + esc(p.din) : ''}${p.idType ? '; ID: ' + esc(p.idType) + ' ' + esc(p.idNo || '') : ''}${vf['pv' + d.people.indexOf(p)] && vf['pv' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[PAN verified]</b>' : ''}; ${esc(p.mobile || '')} ${esc(p.email || '')}${vf['aad' + (d.people.indexOf(p))] && vf['aad' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[Aadhaar via DigiLocker]</b>' : ''}</li>`).join('');
   const comp = Object.entries(d.comp || {}).map(([k, v]) => `<li>${esc(k)}: <b>${esc(v.a)}</b>${v.d ? ' - ' + esc(v.d) : ''}</li>`).join('');
   return `<div style="font:14px/1.5 Arial,sans-serif;color:#14202e;max-width:760px"><h2 style="margin:0 0 4px">New client KYC: ${esc(E.legalName)}</h2><p style="margin:0 0 12px;color:#666">Ref <b>${esc(d.ref)}</b> &middot; ${esc(d.constitutionLabel)} &middot; ${esc(d.role)}</p>
-<table style="border-collapse:collapse">${row('Trade name', esc(E.tradeName))}${row('Registration no.', esc(E.regNo) + tag(vf.cin && vf.cin.status === 'verified'))}${row('PAN', esc(E.pan) + tag(vf.pan && vf.pan.status === 'verified'))}${row('IEC', esc(E.iec) + tag(vf.iec && vf.iec.status === 'verified'))}${row('GSTIN', g)}${row('Udyam', esc(E.udyam))}${row('AD code', esc(E.adCode))}${row('Nature / turnover', esc(E.nature) + ' / ' + esc(E.turnover || '-'))}${row('Address', esc([A.l1, A.l2, A.city, A.state, A.pin].filter(Boolean).join(', ')))}${row('Premises', esc(A.premises) + (A.since ? ' since ' + esc(A.since) : ''))}${row('Other premises', esc(A.branches))}
+<table style="border-collapse:collapse">${row('YAM office', esc(officeName(d)))}${row('Signs the papers', esc((d.signers || []).join('; ')))}${row('In the office photo', esc(d.photoWho))}${row('Trade name', esc(E.tradeName))}${row('Registration no.', esc(E.regNo) + tag(vf.cin && vf.cin.status === 'verified'))}${row('PAN', esc(E.pan) + tag(vf.pan && vf.pan.status === 'verified'))}${row('IEC', esc(E.iec) + tag(vf.iec && vf.iec.status === 'verified'))}${row('GSTIN', g)}${row('Udyam', esc(E.udyam))}${row('AD code', esc(E.adCode))}${row('Nature / turnover', esc(E.nature) + ' / ' + esc(E.turnover || '-'))}${row('Address', esc([A.l1, A.l2, A.city, A.state, A.pin].filter(Boolean).join(', ')))}${row('Premises', esc(A.premises) + (A.since ? ' since ' + esc(A.since) : ''))}${row('Other premises', esc(A.branches))}
 ${row('Contact', esc(C.name) + ', ' + esc(C.designation))}${row('Email', esc(C.email) + tag(vf.email && vf.email.status === 'verified'))}${row('Mobile', esc(C.mobile) + tag(vf.mobile && vf.mobile.status === 'verified'))}${row('Accounts email', esc(C.accountsEmail))}
 ${row('Goods', esc((d.goods || []).join(', ')))}${row('Schemes', esc((d.schemes || []).join(', ') || 'none'))}${row('Export GST route', esc({ lut: 'Under LUT', refund: 'IGST paid, refund claimed (no LUT)', both: 'Both LUT and IGST refund' }[d.trade && d.trade.exportGst] || ''))}${row('HS / products', esc(d.trade && d.trade.hs))}${row('Countries', esc(d.trade && d.trade.countries))}${row('Ports / modes', esc(((d.trade && d.trade.ports) || []).join(', ') + ' / ' + ((d.trade && d.trade.modes) || []).join(', ')))}
 ${row('Bank', esc(d.bank && d.bank.name) + ' ' + esc(d.bank && d.bank.branch) + ', A/c ' + esc(d.bank && d.bank.acct) + ', IFSC ' + esc(d.bank && d.bank.ifsc) + ', holder ' + esc(d.bank && d.bank.holder) + tag(vf.bank && vf.bank.status === 'verified'))}</table>
-<h3>People</h3><ul>${ppl}</ul><h3>Declarations</h3><ul>${comp}</ul>
+<h3>People</h3><ul>${ppl}</ul>${comp ? '<h3>Declarations</h3><ul>' + comp + '</ul>' : ''}
 <h3>Documents (${(d.files || []).length})</h3><ol>${(d.files || []).map((f) => `<li>${esc(f.slot)} - ${esc(f.name)} (${Math.round(f.size / 1024)} KB)</li>`).join('')}</ol>
 ${links.length ? '<h3>Large files (download links valid 14 days)</h3><ul>' + links.map((l) => `<li><a href="${esc(l.url)}">${esc(l.name)}</a></li>`).join('') + '</ul>' : ''}
 <p style="color:#666;font-size:12px">Verification marks above come from live provider checks made by the form. Items without a mark were checked for format only. Physical signed copy to follow by courier.</p></div>`;
@@ -216,6 +314,17 @@ async function submit(env, req, origin) {
   if (!V.isEmail(d.contact && d.contact.email)) errs.push('email');
   (d.ids && d.ids.gstins || []).forEach((g) => { if (g.no && !V.isGSTIN(g.no)) errs.push('GSTIN'); });
   if (!(d.consent && d.consent.true && d.consent.verify && d.consent.appoint)) errs.push('consent');
+  // the form of 27/12/2026 (flow 2). A page opened before that date still sends the older set, which is accepted as it was.
+  if (d.flow === 2) {
+    if (!COURIER[d.office]) errs.push('YAM office');
+    const have = new Set((d.files || []).map((f) => f && f.slotId)), ppl = d.people || [], outs = ppl.filter((p) => /^(Authorised|Company Secretary)/.test(p.role || ''));
+    if (!have.has('sl_auth')) errs.push('signed authorisation letter');
+    if (!have.has('office_photo')) errs.push('office photo');
+    if (!ppl.some((p) => p.signatory)) errs.push('who signs');
+    if (outs.length && /^(proprietorship|individual|govt)$/.test(d.constitution)) errs.push('who signs');
+    if (outs.length && !have.has('sl_authority')) errs.push(/^(pvt|pub|opc|foreign)$/.test(d.constitution) ? 'board resolution' : 'authority letter');
+    if (ppl.some((p, i) => !have.has('ppan_' + i) || !have.has('paad_' + i))) errs.push('PAN and Aadhaar of each person');
+  }
   if (errs.length) return J({ ok: false, message: 'Please check: ' + [...new Set(errs)].join(', ') }, 400);
   // OTP proofs (only trusted if they validate)
   const vf = d.verify || {};
@@ -284,10 +393,10 @@ async function submit(env, req, origin) {
   // email YAM
   const to = (env.MAIL_TO || 'info@yamlogistics.com').split(',').map((s) => s.trim());
   let emailed = true;
-  try { await sendMail(env, { to, replyTo: d.contact.email, subject: `KYC: ${E.legalName} (${d.ref})`, html: summaryHtml(d, links), text: `New KYC submission ${d.ref} from ${E.legalName}. Open this email in HTML view.`, attachments: att }); }
+  try { await sendMail(env, { to, replyTo: d.contact.email, subject: `KYC: ${d.bizName || E.legalName}${officeName(d) ? ', ' + officeName(d) + ' office' : ''} (${d.ref})`, html: summaryHtml(d, links), text: `New KYC submission ${d.ref} from ${E.legalName}. Open this email in HTML view.`, attachments: att }); }
   catch (e) { emailed = false; if (!stored) return J({ ok: false, message: 'We could not deliver your submission. Please try again, or email us directly.' }, 502); }
   // acknowledgement to the client (best effort)
-  try { await sendMail(env, { to: d.contact.email, subject: `We received your KYC (${d.ref})`, text: `Dear ${d.contact.name},\n\nThank you. We have received the KYC for ${E.legalName}. Reference: ${d.ref}.\n\nPlease print the KYC pack PDF you downloaded, sign the covering letter on your letterhead and each document page, and courier it to:\n${env.COURIER_TO || 'YAM Logistics Pvt. Ltd., E-51, Kalkaji, New Delhi - 110019'}\n\nRegards,\n${env.COMPANY_NAME || 'YAM Logistics Pvt. Ltd.'}` }); } catch { }
+  try { await sendMail(env, { to: d.contact.email, subject: `We received your KYC (${d.ref})`, text: `Dear ${d.contact.name},\n\nThank you. We have received the KYC for ${E.legalName}. Reference: ${d.ref}.\n\n${COURIER[d.office] ? 'Please print the KYC pack PDF you downloaded, with the covering note on your letterhead. Get each page signed by the person named on it, add the signed originals of your letters, and courier everything to:' : 'Please print the KYC pack PDF you downloaded, sign the covering letter on your letterhead and each document page, and courier it to:'}\n${COURIER[d.office] || env.COURIER_TO || COURIER.delhi}\n\nRegards,\n${env.COMPANY_NAME || 'YAM Logistics Pvt. Ltd.'}` }); } catch { }
   return J({ ok: true, ref: d.ref, emailed });
 }
 

@@ -6,6 +6,7 @@ const ITER = 100000, SESSION_HOURS = 12, COOKIE = 'yam_portal';
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, email TEXT, phone TEXT, pw_hash TEXT NOT NULL, pw_salt TEXT NOT NULL, must_change INTEGER NOT NULL DEFAULT 1, disabled INTEGER NOT NULL DEFAULT 0, kyc_status TEXT NOT NULL DEFAULT 'not_started', kyc_ref TEXT, kyc_at TEXT, created_at TEXT NOT NULL, last_login TEXT)`,
   `CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, client_id INTEGER NOT NULL, exp INTEGER NOT NULL, created INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS staff_sessions (token_hash TEXT PRIMARY KEY, exp INTEGER NOT NULL, created INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, reset_at INTEGER NOT NULL, v TEXT)`
 ];
 
@@ -28,12 +29,11 @@ export async function ensureSchema(db) {
   try { await db.prepare('SELECT v FROM attempts LIMIT 1').first(); } catch (e) { try { await db.prepare('ALTER TABLE attempts ADD COLUMN v TEXT').run(); } catch (e2) { /* added by a parallel request */ } }
 }
 
+// counts in one step, so many tries sent at the same moment are all counted
 export async function limited(db, key, max, windowSec) {
   const now = Math.floor(Date.now() / 1000);
-  const r = await db.prepare('SELECT n, reset_at FROM attempts WHERE k=?').bind(key).first();
-  if (!r || r.reset_at < now) { await db.prepare('INSERT OR REPLACE INTO attempts (k,n,reset_at) VALUES (?,?,?)').bind(key, 1, now + windowSec).run(); return false; }
-  await db.prepare('UPDATE attempts SET n=n+1 WHERE k=?').bind(key).run();
-  return r.n + 1 > max;
+  const r = await db.prepare('INSERT INTO attempts (k,n,reset_at) VALUES (?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN reset_at<?3 THEN 1 ELSE n+1 END, v=CASE WHEN reset_at<?3 THEN NULL ELSE v END, reset_at=CASE WHEN reset_at<?3 THEN ?2 ELSE reset_at END RETURNING n').bind(key, now + windowSec, now).first();
+  return r.n > max;
 }
 export const clearLimit = (db, key) => db.prepare('DELETE FROM attempts WHERE k=?').bind(key).run();
 
@@ -56,6 +56,23 @@ export async function sessionClient(env, req) {
   return r || null;
 }
 export const destroySession = async (db, req) => { const t = cookieOf(req); if (t) await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha256(t)).run(); };
+// ---- staff sessions: opened with the admin key, so the key is not kept in the browser. They end after two hours, on
+// Log Out, or when the admin key is changed (the key is part of the stored hash). Separate from client sessions in every way.
+const STAFF = 'yam_portal_staff', STAFF_HOURS = 2;
+const staffTok = (req) => { const m = (req.headers.get('Cookie') || '').match(new RegExp('(?:^|;\\s*)' + STAFF + '=([a-f0-9]{64})')); return m ? m[1] : ''; };
+const staffHash = (env, tok) => sha256(tok + '|' + env.ADMIN_KEY);
+export const clearStaff = () => `${STAFF}=; Path=/api/portal; Max-Age=0; HttpOnly; Secure; SameSite=Strict`;
+export async function createStaff(env) {
+  const tok = rand(32), now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare('DELETE FROM staff_sessions WHERE exp < ?').bind(now).run();
+  await env.DB.prepare('INSERT INTO staff_sessions (token_hash, exp, created) VALUES (?,?,?)').bind(await staffHash(env, tok), now + STAFF_HOURS * 3600, now).run();
+  return `${STAFF}=${tok}; Path=/api/portal; Max-Age=${STAFF_HOURS * 3600}; HttpOnly; Secure; SameSite=Strict`;
+}
+export async function staffOk(env, req) {
+  const tok = staffTok(req); if (!tok || !env.ADMIN_KEY || env.ADMIN_KEY.length < 16) return false;
+  return !!(await env.DB.prepare('SELECT 1 FROM staff_sessions WHERE token_hash=? AND exp>?').bind(await staffHash(env, tok), Math.floor(Date.now() / 1000)).first());
+}
+export const destroyStaff = async (env, req) => { const t = staffTok(req); if (t) await env.DB.prepare('DELETE FROM staff_sessions WHERE token_hash=?').bind(await staffHash(env, t)).run(); };
 // state-changing requests must carry our own header (browsers do not add it cross-site) and come from our own origin
 export function csrfOk(req) {
   if (req.headers.get('x-yam-portal') !== '1') return false;
