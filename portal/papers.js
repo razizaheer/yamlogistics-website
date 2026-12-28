@@ -1,4 +1,4 @@
-// Client portal: shipments and documents (search, filters, shipment page, downloads).
+// Client portal: shipments and documents (search, filters, shipment page, downloads), and what the client owes.
 window.YamPapers = function (box, api, esc, onOut) {
   'use strict';
   var KIND = { yam: 'YAM Invoices', sb: 'Shipping Bills', be: 'Bills of Entry', awb: 'Air Waybills', bl: 'Bills of Lading', inv: 'Commercial Invoices', pl: 'Packing Lists', coo: 'Certificates of Origin', cepa: 'CEPA Certificates', tc: 'Terminal Charge Receipts', acm: 'ACMES Charge Receipts', 'do': 'Delivery Order Receipts', oth: 'Other Documents' };
@@ -89,7 +89,7 @@ window.YamPapers = function (box, api, esc, onOut) {
   function home() {
     var months = {}; (st.tab === 'shipments' ? data.shipments : data.documents).forEach(function (x) { if (x.date) months[x.date.slice(0, 7)] = 1; });
     var ms = Object.keys(months).sort().reverse().map(function (m) { return [m, month(m)]; }), kinds = ORDER.filter(function (k) { return data.documents.some(function (d) { return d.kind === k; }); });
-    box.innerHTML = '<div class="find"><input id="q" type="search" autocomplete="off" placeholder="Search by shipping bill, AWB, B/L, container or invoice number" aria-label="Search shipments and documents" value="' + esc(st.q) + '"></div>' +
+    box.innerHTML = oweTile() + '<div class="find"><input id="q" type="search" autocomplete="off" placeholder="Search by shipping bill, AWB, B/L, container or invoice number" aria-label="Search shipments and documents" value="' + esc(st.q) + '"></div>' +
       '<div class="tabs" role="tablist"><button role="tab" data-t="shipments" aria-selected="' + (st.tab === 'shipments') + '">Shipments (' + data.shipments.length + ')</button><button role="tab" data-t="documents" aria-selected="' + (st.tab === 'documents') + '">Documents (' + data.documents.length + ')</button></div>' +
       '<div class="filters">' + (st.tab === 'shipments'
         ? '<select id="dir" aria-label="Export or import">' + options([['Export', 'Exports'], ['Import', 'Imports']], st.dir, 'Exports And Imports') + '</select><select id="mode" aria-label="Air or sea">' + options([['Air', 'Air'], ['Sea', 'Sea']], st.mode, 'Air And Sea') + '</select>'
@@ -120,7 +120,49 @@ window.YamPapers = function (box, api, esc, onOut) {
     if (d.length > 1) document.getElementById('zip').onclick = function () { zipAll(s, d, this); };
     box.scrollIntoView();
   }
-  function draw() { if (!data) return; var m = /^#s\/([a-z0-9]+)$/.exec(location.hash); if (m) ship(m[1]); else home(); }
+
+  // ---- what the client owes ----
+  function slash(d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? Number(m[3]) + '/' + Number(m[2]) + '/' + m[1] : ''; }
+  function cash(n, cur) { var o = { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }; return cur === 'INR' ? '\u20b9' + n.toLocaleString('en-IN', o) : cur + ' ' + n.toLocaleString('en-US', o); }
+  function sums() { return data.owed.totals.map(function (t) { return cash(t.total, t.cur); }).join(' + '); }
+  function age(d) { return Math.max(0, Math.round((Date.parse(data.owed.today) - Date.parse(d)) / 864e5)); }
+  function days(n) { return n ? count(n, 'day') : 'Today'; }
+  function unpaid() { return count(data.owed.bills.length, 'unpaid bill'); }
+  function oweTile() {
+    var o = data.owed; if (!o) return '';
+    if (!o.bills.length) return '<div class="owe nil"><span><b>Nothing to pay</b><small>Every bill is paid. Payments counted up to ' + slash(o.upTo) + '.</small></span></div>';
+    return '<a class="owe" href="#bills"><span><small>Total you owe YAM Logistics</small><b>' + esc(sums()) + '</b><small>' + unpaid() + '. Tap to see each one</small></span><span class="go" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6"/></svg></span></a>';
+  }
+  function billCard(b) {
+    var a = age(b.date), v = b.service, sa = b.shipped ? age(b.shipped) : 0, ref = '', label = '', how;
+    if (b.before) how = '<div><strong>Balance from before ' + slash(b.date) + '</strong><span>Brought forward from last year</span></div>';
+    else if (v) { how = '<div><strong>' + esc(v.name) + '</strong><span>Service, no shipment</span></div>'; label = 'Bill of entry'; ref = v.be.join(', '); }
+    else {
+      how = '<div><strong>' + esc([b.dir, b.mode && 'by ' + b.mode.toLowerCase()].filter(Boolean).join(' ') || 'Shipment') + (b.order ? ', delivery order charges' : '') + '</strong><span>' + esc(route(b)) + '</span></div>';
+      label = b.refs.length ? 'Your reference' : b.mode === 'Sea' ? 'Bill of lading' : b.waybills.length === 1 ? 'Air waybill' : 'Air waybills'; ref = (b.refs.length ? b.refs : b.waybills).join(', ');
+    }
+    return '<article class="bill"><div class="bt"><h3>' + (b.before ? 'Earlier balance' : 'Bill ' + esc(b.no) + '<small>Dated ' + slash(b.date) + '</small>') + '</h3><div class="ba">' + esc(cash(b.left, b.cur)) + (b.left < b.total ? '<small>left of ' + esc(cash(b.total, b.cur)) + '</small>' : '') + '</div></div><div class="how">' + (v || b.before ? paper('inv') : icon(b)) + how + '</div><dl>' +
+      (ref ? '<div class="w"><dt>' + label + '</dt><dd>' + esc(ref) + '</dd></div>' : '') +
+      (b.shipped ? '<div><dt>Shipment date</dt><dd>' + slash(b.shipped) + '<span class="ago">' + (sa ? days(sa) + ' ago' : 'today') + '</span></dd></div>' : '') +
+      (b.before ? '' : '<div><dt>Unpaid for</dt><dd><span class="age' + (a > 15 ? ' late' : '') + '">' + days(a) + '</span></dd></div>') + '</dl></article>';
+  }
+  function bills() {
+    var o = data.owed, oldest = Math.max.apply(null, o.bills.map(function (b) { return age(b.date); }));
+    box.innerHTML = '<p style="margin-top:0"><a href="#">&larr; Home</a></p><div class="osum"><small>Total you owe YAM Logistics</small><b>' + esc(sums()) + '</b><small>' + unpaid() + ', oldest ' + days(oldest).toLowerCase() + '</small><p>Payments we received up to ' + slash(o.upTo) + ' are counted. Paid after that? It comes off here once we match it. If you deduct TDS, your payment will be lower by that much.</p></div>' +
+      '<div class="obar"><h2>Unpaid Bills</h2><select id="osort" aria-label="Order of bills">' + [['', 'Oldest first'], ['new', 'Newest first'], ['big', 'Largest first']].map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select></div><div id="olist"></div>' +
+      '<p class="oend">Days are counted from the bill date, up to ' + slash(o.today) + '. Bills are payable within 15 days, and yellow means more than 15 days. A payment made without naming a bill is taken off your oldest bill first.</p>';
+    var pick = document.getElementById('osort');
+    pick.onchange = function () {
+      var l = o.bills.slice(); if (pick.value === 'new') l.reverse(); if (pick.value === 'big') l.sort(function (x, y) { return y.left - x.left; });
+      document.getElementById('olist').innerHTML = l.map(billCard).join('');
+    };
+    pick.onchange(); window.scrollTo(0, 0);
+  }
+  function draw() {
+    if (!data) return; var m = /^#s\/([a-z0-9]+)$/.exec(location.hash), owe = location.hash === '#bills' && data.owed && data.owed.bills.length;
+    box.parentNode.classList.toggle('only', !!owe); // the bills page stands alone: no welcome line above it, no account tiles below
+    if (owe) bills(); else if (m) ship(m[1]); else home();
+  }
 
   function save(blob, file) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000); }
   function csv() {
