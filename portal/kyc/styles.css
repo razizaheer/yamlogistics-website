@@ -145,3 +145,6 @@ input.bad{border-color:var(--red)}input.good{border-color:var(--ok)}
 .hp{position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden}
 @media print{.top,.route,.nav{display:none}}
 .sheet .note{color:#5c6772;font-style:italic;background:none;padding:0;margin:0 0 10px;font-size:inherit}
+.chkrow{margin:4px 0 14px;align-items:center;gap:10px}.chkrow small{color:var(--mute)}
+.paper .grid{margin-top:12px}.paper .doc{padding-bottom:4px}.doc header{margin-bottom:6px}
+.code{margin:8px 0 14px}.code .f{display:block;margin-bottom:6px}.code .row input{width:9em;margin:0;letter-spacing:.12em}.code p{margin:8px 0 0}.code p.err{color:var(--red)}.code .btns{margin-top:10px}.code .row{align-items:stretch}

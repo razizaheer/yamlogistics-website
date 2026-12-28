@@ -2,6 +2,7 @@
  * Routes (all under /api/onboarding):
  *   GET  /config              what is switched on (OTP channels, online checks, DigiLocker, Turnstile)
  *   POST /otp/send            {channel:'email'|'sms'|'whatsapp', to}         -> {ok, token}
+ *   POST /otp/state           {id}                                         -> {ok, state:'waiting'|'delivered'|'failed'} (WhatsApp only)
  *   POST /otp/verify          {channel, to, code, token}                     -> {ok, proof}
  *   POST /verify              {type:'pan'|'gstin'|'iec'|'cin'|'bank', ...}   -> {ok, status:'verified'|'failed', data, proof}
  *   POST /aadhaar/start       {ref, idx}  GET /aadhaar/status?ref=&idx=     (DigiLocker consent flow via provider)
@@ -30,11 +31,20 @@ function randCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); r
 
 /* ---------- config ---------- */
 const flags = (env) => ({
-  otp: { email: !!(secretOf(env) && (env.RESEND_API_KEY || env.EMAIL)), sms: !!(secretOf(env) && env.SMS_WEBHOOK_URL), whatsapp: !!(secretOf(env) && env.WA_TOKEN && env.WA_PHONE_ID && env.WA_OTP_TEMPLATE) },
+  otp: { email: !!(secretOf(env) && (env.RESEND_API_KEY || env.EMAIL)), sms: !!(secretOf(env) && env.SMS_WEBHOOK_URL), whatsapp: false /* see allFlags */ },
   verify: !env.SIGNING_SECRET ? {} : cfOn(env) ? { pan: true, gstin: true, iec: false, cin: true, bank: true } : env.VERIFY_KEY ? { pan: true, gstin: true, iec: !!env.VERIFY_ENDPOINTS, cin: true, bank: true } : {},
   aadhaar: !!((cfOn(env) || env.VERIFY_KEY) && env.DIGILOCKER_ENABLED === '1'),
   turnstileSiteKey: env.TURNSTILE_SITE_KEY || ''
 });
+
+// the WhatsApp code is on only when the Worker that runs YAM's number says so (its setting kyc_code, after Meta has approved the message)
+async function allFlags(env) {
+  const f = flags(env);
+  if (secretOf(env) && env.WACODE) try { f.otp.whatsapp = !!(await env.WACODE.ready()); } catch { }
+  return f;
+}
+/* one spelling of a mobile for codes and proofs. "+65 9123 4567" must not be read as an Indian number because it happens to have ten digits */
+const mobileKey = (v) => { const t = String(v || '').trim(), n = t.replace(/\D/g, '').replace(/^00/, ''); return /^(\+|00)/.test(t) && !/^91/.test(n) ? '+' + n : V.isMobileIN(t) ? V.normMobileIN(t) : n; };
 
 function cors(env, req) {
   const o = env.ALLOW_ORIGIN; if (!o) return {};
@@ -79,8 +89,8 @@ async function sendMail(env, { to, subject, html, text, attachments = [], replyT
 
 /* ---------- OTP ---------- */
 async function otpSend(env, req, body) {
-  const ch = body.channel, to = String(body.to || '').trim();
-  const fl = flags(env).otp;
+  const ch = body.channel, to = body.channel === 'email' ? String(body.to || '').trim() : mobileKey(body.to);
+  const fl = (await allFlags(env)).otp;
   if (!fl[ch]) return J({ ok: false, error: 'not_configured', message: 'Code verification is not switched on for this channel yet.' }, 200);
   if (ch === 'email' ? !V.isEmail(to) : !(V.isMobileIN(to) || V.isPhoneIntl(to) || /^\+?\d{10,15}$/.test(to))) return J({ ok: false, error: 'bad_target', message: 'That does not look right.' }, 400);
   const ip = req.headers.get('cf-connecting-ip') || '';
@@ -93,8 +103,9 @@ async function otpSend(env, req, body) {
   try {
     if (ch === 'email') await sendMail(env, { to, subject: `${code} is your ${co} verification code`, text: `Your verification code is ${code}. It is valid for 10 minutes. If you did not ask for it, ignore this email.`, html: `<p>Your verification code is <b style="font-size:20px;letter-spacing:3px">${code}</b></p><p>Valid for 10 minutes. If you did not request it, ignore this email.</p>` });
     else if (ch === 'whatsapp') {
-      const r = await fetch(`https://graph.facebook.com/v21.0/${env.WA_PHONE_ID}/messages`, { method: 'POST', headers: { authorization: 'Bearer ' + env.WA_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: V.normMobileIN(to).replace(/^\+/, '').replace(/^(\d{10})$/, '91$1'), type: 'template', template: { name: env.WA_OTP_TEMPLATE, language: { code: env.WA_OTP_LANG || 'en' }, components: [{ type: 'body', parameters: [{ type: 'text', text: code }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] }] } }) });
-      if (!r.ok) throw new Error('wa ' + r.status);
+      const r = await env.WACODE.send({ to: to[0] === '+' ? to.slice(1) : to.length === 10 ? '91' + to : to, code });
+      if (!r || !r.ok) { console.log('wa code', r && r.status); return J({ ok: false, error: 'wa_failed', call: true, message: 'WhatsApp could not send a code to this number. Check the number, or go on without the code.' }); }
+      return J({ ok: true, token, id: r.id });
     } else {
       const r = await fetch(env.SMS_WEBHOOK_URL, { method: 'POST', headers: { 'content-type': 'application/json', ...(env.SMS_WEBHOOK_TOKEN ? { authorization: 'Bearer ' + env.SMS_WEBHOOK_TOKEN } : {}) }, body: JSON.stringify({ to, otp: code, message: `${code} is your ${co} verification code. Valid for 10 minutes.` }) });
       if (!r.ok) throw new Error('sms ' + r.status);
@@ -105,8 +116,9 @@ async function otpSend(env, req, body) {
 async function otpVerify(env, body) {
   const { channel: ch, to, code, token } = body;
   if (!token || !code) return J({ ok: false, message: 'Enter the code.' }, 400);
+  if (await limited(env, 'otpv:' + String(token).slice(-43), 8, 900)) return J({ ok: false, message: 'Too many tries. Request a new code.' }, 429);
   let t; try { t = JSON.parse(new TextDecoder().decode(unb64u(token))); } catch { return J({ ok: false, message: 'Request a new code.' }, 400); }
-  if (t.ch !== ch || t.to !== String(to).trim() || Date.now() > t.exp) return J({ ok: false, message: 'That code has expired. Request a new one.' }, 400);
+  if (t.ch !== ch || t.to !== (ch === 'email' ? String(to).trim() : mobileKey(to)) || Date.now() > t.exp) return J({ ok: false, message: 'That code has expired. Request a new one.' }, 400);
   const good = await hmac(secretOf(env), ['otp', ch, t.to, String(code).trim(), t.exp].join('|'));
   if (!safeEq(good, t.h)) return J({ ok: false, message: 'That code did not match.' }, 400);
   const pexp = Date.now() + 24 * 3600 * 1000;
@@ -149,6 +161,7 @@ async function cfFetch(env, path, { method = 'POST', body } = {}) {
 }
 const cfVid = (p) => (p + '-' + Date.now().toString(36) + '-' + crypto.randomUUID().slice(0, 8)).replace(/[^\w.-]/g, '').slice(0, 50);
 const vproof = async (env, type, echo) => { const exp = Date.now() + 864e5 * 7; return exp + '.' + (await hmac(secretOf(env), ['v', type, echo, exp].join('|'))); };
+const unchecked = (env, type, num) => hmac(secretOf(env), ['u', type, num].join('|'));
 async function verifyCashfree(env, b) {
   let path, body, echo;
   switch (b.type) {
@@ -160,11 +173,11 @@ async function verifyCashfree(env, b) {
     default: return J({ ok: false, message: 'Unknown check' }, 400);
   }
   let r, j;
-  try { ({ r, j } = await cfFetch(env, path, { body })); } catch { return J({ ok: false, error: 'provider_down', message: 'The checking service is not reachable right now.' }); }
+  try { ({ r, j } = await cfFetch(env, path, { body })); } catch { return J({ ok: false, error: 'provider_down', pending: await unchecked(env, b.type, echo), message: 'The checking service is not reachable right now. You can continue; we will check this ourselves.' }); }
   if (!r.ok) {
     console.log('cashfree', b.type, r.status, j && (j.code || j.type));
     if (r.status === 400 && /invalid|not_found|not found/i.test((j && (j.code + ' ' + j.message)) || '')) return J({ ok: true, status: 'failed', message: 'No matching record was found for this number.' });
-    return J({ ok: false, error: 'provider_error', message: 'The checking service could not be used just now. You can continue; we will check this ourselves.' });
+    return J({ ok: false, error: 'provider_error', pending: await unchecked(env, b.type, echo), message: 'The checking service could not be used just now. You can continue; we will check this ourselves.' });
   }
   const failed = (m) => J({ ok: true, status: 'failed', message: m });
   let name = '';
@@ -285,15 +298,16 @@ const safeName = (s) => String(s || 'file').replace(/[^\w.\- ]+/g, '_').slice(0,
 function summaryHtml(d, links, proofs) {
   const row = (k, v) => v ? `<tr><td style="padding:4px 10px 4px 0;color:#666;vertical-align:top">${esc(k)}</td><td style="padding:4px 0">${v}</td></tr>` : '';
   const tag = (ok) => ok ? ' <span style="color:#1a8a4a;font-weight:700">[verified]</span>' : '';
-  const E = d.entity || {}, A = d.addr || {}, C = d.contact || {}, vf = d.verify || {};
-  const g = (d.ids && d.ids.gstins || []).map((x, i) => esc(x.no) + tag(vf['gst' + i] && vf['gst' + i].status === 'verified' && true)).join(', ');
-  const ppl = (d.people || []).map((p) => `<li><b>${esc(p.name)}</b> - ${esc(p.designation && /^Authorised/.test(p.role || '') ? p.designation + ', not an owner, partner or director' : p.role)}${p.signatory ? ' (authorised signatory)' : p.lead && d.signer === 'out' ? /^(pvt|pub|opc|foreign)$/.test(d.constitution) ? ' (certifies the board resolution)' : ' (signs the authority letter)' : ''}; PAN ${esc(p.pan)}${p.din ? '; DIN ' + esc(p.din) : ''}${p.idType ? '; ID: ' + esc(p.idType) + ' ' + esc(p.idNo || '') : ''}${vf['pv' + d.people.indexOf(p)] && vf['pv' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[PAN verified]</b>' : ''}; ${esc(p.mobile || '')} ${esc(p.email || '')}${vf['aad' + (d.people.indexOf(p))] && vf['aad' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[Aadhaar via DigiLocker]</b>' : ''}</li>`).join('');
+  const E = d.entity || {}, A = d.addr || {}, C = d.contact || {}, vf = d.verify || {}, dmy = (x) => String(x || '').split('-').reverse().join('/');
+  const open = (k) => vf[k] && vf[k].status === 'pending' ? ' <b style="color:#b3261e">[NOT checked online, the checking service was down. Please check by hand]</b>' : '';
+  const g = (d.ids && d.ids.gstins || []).map((x, i) => esc(x.no) + tag(vf['gst' + i] && vf['gst' + i].status === 'verified' && true) + open('gst' + i)).join(', ');
+  const ppl = (d.people || []).map((p) => `<li><b>${esc(p.name)}</b> - ${esc(p.designation && /^Authorised/.test(p.role || '') ? p.designation + ', not an owner, partner or director' : p.role)}${p.signatory ? ' (authorised signatory)' : p.lead && d.signer === 'out' ? /^(pvt|pub|opc|foreign)$/.test(d.constitution) ? ' (certifies the board resolution)' : ' (signs the authority letter)' : ''}; ${p.dob ? 'born ' + esc(dmy(p.dob)) + '; ' : ''}PAN ${esc(p.pan)}${open('pv' + d.people.indexOf(p))}${p.din ? '; DIN ' + esc(p.din) : ''}${p.idType ? '; ID: ' + esc(p.idType) + ' ' + esc(p.idNo || '') : ''}${vf['pv' + d.people.indexOf(p)] && vf['pv' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[PAN verified]</b>' : ''}; ${esc(p.mobile || '')} ${esc(p.email || '')}${vf['aad' + (d.people.indexOf(p))] && vf['aad' + d.people.indexOf(p)].status === 'verified' ? ' <b style="color:#1a8a4a">[Aadhaar via DigiLocker]</b>' : ''}</li>`).join('');
   const comp = Object.entries(d.comp || {}).map(([k, v]) => `<li>${esc(k)}: <b>${esc(v.a)}</b>${v.d ? ' - ' + esc(v.d) : ''}</li>`).join('');
   return `<div style="font:14px/1.5 Arial,sans-serif;color:#14202e;max-width:760px"><h2 style="margin:0 0 4px">New client KYC: ${esc(E.legalName)}</h2><p style="margin:0 0 12px;color:#666">Ref <b>${esc(d.ref)}</b> &middot; ${esc(d.constitutionLabel)} &middot; ${esc(d.role)}</p>
-<table style="border-collapse:collapse">${row('YAM office', esc(officeName(d)))}${row('Signs the papers', esc((d.signers || []).join('; ')))}${row('In the office photo', esc(d.photoWho))}${row('Trade name', esc(E.tradeName))}${row('Registration no.', esc(E.regNo) + tag(vf.cin && vf.cin.status === 'verified'))}${row('PAN', esc(E.pan) + tag(vf.pan && vf.pan.status === 'verified'))}${row('IEC', esc(E.iec) + tag(vf.iec && vf.iec.status === 'verified'))}${row('GSTIN', g)}${row('Udyam', esc(E.udyam))}${row('AD code', esc(E.adCode))}${row('Nature / turnover', esc(E.nature) + ' / ' + esc(E.turnover || '-'))}${row('Address', esc([A.l1, A.l2, A.city, A.state, A.pin].filter(Boolean).join(', ')))}${row('Premises', esc(A.premises) + (A.since ? ' since ' + esc(A.since) : ''))}${row('Other premises', esc(A.branches))}
-${row('Contact', esc(C.name) + ', ' + esc(C.designation))}${row('Email', esc(C.email) + tag(vf.email && vf.email.status === 'verified'))}${row('Mobile', esc(C.mobile) + tag(vf.mobile && vf.mobile.status === 'verified'))}${row('Accounts email', esc(C.accountsEmail))}
+<table style="border-collapse:collapse">${row('YAM office', esc(officeName(d)))}${row('Signs the papers', esc((d.signers || []).join('; ')))}${row('In the office photo', esc(d.photoWho))}${row('Trade name', esc(E.tradeName))}${row('Registration no.', esc(E.regNo) + tag(vf.cin && vf.cin.status === 'verified') + open('cin'))}${row('PAN', esc(E.pan) + tag(vf.pan && vf.pan.status === 'verified') + open('pan'))}${row('IEC', d.flow === 3 && !E.iec ? '<b style="color:#b3261e">Not given. YAM must check it before the first shipment</b>' : esc(E.iec) + tag(vf.iec && vf.iec.status === 'verified'))}${row('GSTIN', g)}${row('Udyam', esc(E.udyam))}${row('AD code', esc(E.adCode))}${row('Nature / turnover', esc(E.nature) + ' / ' + esc(E.turnover || '-'))}${row('Address', esc([A.l1, A.l2, A.city, A.state, A.pin].filter(Boolean).join(', ')))}${row('Premises', esc(A.premises) + (A.since ? ' since ' + esc(A.since) : ''))}${row('Other premises', esc(A.branches))}
+${row('Contact', esc(C.name) + ', ' + esc(C.designation))}${row('Email', esc(C.email) + tag(vf.email && vf.email.status === 'verified'))}${row('Mobile', esc(C.mobile) + (vf.mobile && vf.mobile.status === 'verified' ? ' <span style="color:#1a8a4a;font-weight:700">[verified by WhatsApp code]</span>' : ' <b style="color:#b3261e">[NOT verified by code. Please call to confirm]</b>'))}${row('Accounts email', esc(C.accountsEmail))}
 ${row('Goods', esc((d.goods || []).join(', ')))}${row('Schemes', esc((d.schemes || []).join(', ') || 'none'))}${row('Export GST route', esc({ lut: 'Under LUT', refund: 'IGST paid, refund claimed (no LUT)', both: 'Both LUT and IGST refund' }[d.trade && d.trade.exportGst] || ''))}${row('HS / products', esc(d.trade && d.trade.hs))}${row('Countries', esc(d.trade && d.trade.countries))}${row('Ports / modes', esc(((d.trade && d.trade.ports) || []).join(', ') + ' / ' + ((d.trade && d.trade.modes) || []).join(', ')))}
-${row('Bank', esc(d.bank && d.bank.name) + ' ' + esc(d.bank && d.bank.branch) + ', A/c ' + esc(d.bank && d.bank.acct) + ', IFSC ' + esc(d.bank && d.bank.ifsc) + ', holder ' + esc(d.bank && d.bank.holder) + tag(vf.bank && vf.bank.status === 'verified'))}</table>
+${row('Bank', esc(d.bank && d.bank.name) + ' ' + esc(d.bank && d.bank.branch) + ', A/c ' + esc(d.bank && d.bank.acct) + ', IFSC ' + esc(d.bank && d.bank.ifsc) + ', holder ' + esc(d.bank && d.bank.holder) + tag(vf.bank && vf.bank.status === 'verified') + open('bank'))}</table>
 <h3>People</h3><ul>${ppl}</ul>${comp ? '<h3>Declarations</h3><ul>' + comp + '</ul>' : ''}
 <h3>Documents (${(d.files || []).length})</h3><ol>${(d.files || []).map((f) => `<li>${esc(f.slot)} - ${esc(f.name)} (${Math.round(f.size / 1024)} KB)</li>`).join('')}</ol>
 ${links.length ? '<h3>Large files (download links valid 14 days)</h3><ul>' + links.map((l) => `<li><a href="${esc(l.url)}">${esc(l.name)}</a></li>`).join('') + '</ul>' : ''}
@@ -310,7 +324,7 @@ async function submit(env, req, origin) {
   // server-side re-validation (never trust the browser)
   const E = d.entity || {}, errs = [];
   if (!/^YAM-KYC-\d{8}-[A-Z0-9]{5}$/.test(d.ref || '')) errs.push('reference');
-  if (!V.isPAN(E.pan)) errs.push('PAN'); if (!V.isIEC(E.iec)) errs.push('IEC'); if (!(E.legalName || '').trim()) errs.push('name');
+  if (!V.isPAN(E.pan)) errs.push('PAN'); if (d.flow === 3 ? E.iec && !V.isIEC(E.iec) : !V.isIEC(E.iec)) errs.push('IEC'); if (!(E.legalName || '').trim()) errs.push('name');
   if (!V.isEmail(d.contact && d.contact.email)) errs.push('email');
   (d.ids && d.ids.gstins || []).forEach((g) => { if (g.no && !V.isGSTIN(g.no)) errs.push('GSTIN'); });
   if (!(d.consent && d.consent.true && d.consent.verify && d.consent.appoint)) errs.push('consent');
@@ -325,10 +339,24 @@ async function submit(env, req, origin) {
     if (outs.length && !have.has('sl_authority')) errs.push(/^(pvt|pub|opc|foreign)$/.test(d.constitution) ? 'board resolution' : 'authority letter');
     if (ppl.some((p, i) => !have.has('ppan_' + i) || !have.has('paad_' + i))) errs.push('PAN and Aadhaar of each person');
   }
+  // the form of 29/12/2026 (flow 3): only what a customs broker needs from its client (CBLR 2018, reg. 10), IEC may follow
+  if (d.flow === 3) {
+    const have = new Set((d.files || []).map((f) => f && f.slotId)), ppl = d.people || [], outs = ppl.filter((p) => /^Authorised/.test(p.role || '')), prop = d.constitution === 'proprietorship', gs = (d.ids && d.ids.gstins) || [];
+    const need = (id, what) => { if (!have.has(id)) errs.push(what); };
+    if (!/^(proprietorship|partnership|llp|pvt)$/.test(d.constitution || '')) errs.push('kind of firm');
+    if (!COURIER[d.office]) errs.push('YAM office');
+    if (!gs.length || gs.some((g) => !V.isGSTIN(g.no))) errs.push('GSTIN');
+    gs.forEach((g, i) => need('gst_' + i, 'GST certificate'));
+    if (!prop) need('entity_pan', 'PAN card');
+    need('cheque', 'cancelled cheque'); need('sl_auth', 'signed authorisation letter'); need('office_photo', 'office photo');
+    if (!ppl.length || !ppl.some((p) => p.signatory)) errs.push('who signs');
+    if (outs.length) { if (prop) errs.push('who signs'); need('sl_authority', d.constitution === 'pvt' ? 'board resolution' : 'authority letter'); }
+    if (ppl.some((p, i) => !V.isPAN(p.pan) || !have.has('ppan_' + i) || !have.has('paad_' + i))) errs.push('PAN and Aadhaar of each person');
+  }
   if (errs.length) return J({ ok: false, message: 'Please check: ' + [...new Set(errs)].join(', ') }, 400);
   // OTP proofs (only trusted if they validate)
   const vf = d.verify || {};
-  for (const [k, kind, to] of [['email', 'email', d.contact.email], ['mobile', 'mobile', (V.isMobileIN(d.contact.mobile) ? V.normMobileIN(d.contact.mobile) : d.contact.mobile)]]) {
+  for (const [k, kind, to] of [['email', 'email', d.contact.email], ['mobile', 'mobile', mobileKey(d.contact.mobile)]]) {
     if (vf[k] && vf[k].status === 'verified' && !(secretOf(env) && await proofValid(env, kind, to, vf[k].proof))) vf[k] = { status: 'unverified' };
   }
   // online checks: keep a 'verified' mark only if its proof is our signature over the number now being submitted
@@ -340,7 +368,7 @@ async function submit(env, req, origin) {
     if ((m = /^aad(\d+)$/.exec(k))) return ['aad', d.ref, m[1]]; return null; };
   for (const k of Object.keys(vf)) {
     if (/^(email|mobile)$/.test(k)) continue;
-    const v = vf[k]; if (!v || v.status !== 'verified') continue;
+    const v = vf[k]; if (v && v.status === 'pending') { const u = numFor(k); if (!(u && u[0] !== 'aad' && secretOf(env) && safeEq(await unchecked(env, u[0], u[1]), String(v.proof || '')))) vf[k] = { status: 'unverified' }; continue; } if (!v || v.status !== 'verified') continue;
     let ok = false; const n = numFor(k), parts = String(v.proof || '').split('.');
     if (n && secretOf(env) && parts.length === 2 && Date.now() < +parts[0] + 7 * 864e5) {
       const msg = n[0] === 'aad' ? ['aad', n[1], n[2], parts[0]].join('|') : ['v', n[0], n[1], parts[0]].join('|');
@@ -351,8 +379,14 @@ async function submit(env, req, origin) {
   d.verify = vf;
   // house rules (enforced only when online checks are switched on): bank verified; one principal verified; any separate signatory verified
   const fl = flags(env);
-  if (fl.verify.bank && !(vf.bank && vf.bank.status === 'verified')) return J({ ok: false, message: 'The bank account must be verified.' }, 400);
-  if (fl.verify.pan || fl.aadhaar) {
+  if (d.flow === 3 && fl.verify.pan) {
+    const done = (k) => vf[k] && /^(verified|pending)$/.test(vf[k].status), left = [];
+    if (!done('pan')) left.push('PAN'); (d.ids.gstins || []).forEach((g, i) => { if (!done('gst' + i)) left.push('GSTIN'); }); if (!done('bank')) left.push('bank account');
+    if (d.constitution !== 'proprietorship') (d.people || []).forEach((p, i) => { if (!done('pv' + i)) left.push('PAN of ' + (p.name || 'each person')); });
+    if (left.length) return J({ ok: false, message: 'Please go back and press Verify again for: ' + [...new Set(left)].join(', ') + '.' }, 400);
+  }
+  if (d.flow !== 3 && fl.verify.bank && !(vf.bank && vf.bank.status === 'verified')) return J({ ok: false, message: 'The bank account must be verified.' }, 400);
+  if (d.flow !== 3 && (fl.verify.pan || fl.aadhaar)) {
     const ppl = d.people || [], okp = (i) => (vf['pv' + i] && vf['pv' + i].status === 'verified') || (vf['aad' + i] && vf['aad' + i].status === 'verified');
     const isPrin = (p) => !/^(Authorised|Company Secretary)/.test(p.role || '');
     const prin = ppl.map((p, i) => i).filter((i) => isPrin(ppl[i]));
@@ -422,7 +456,7 @@ export async function onRequest(ctx) {
       if (!client) return J({ ok: false, error: 'unauthenticated', message: 'Please log in again.' }, 401);
       if (client.must_change) return J({ ok: false, error: 'must_change', message: 'Please set your new password first.' }, 403);
       if (req.method === 'POST' && !csrfOk(req)) return J({ ok: false, error: 'csrf' }, 403);
-      if (path === '/config' && req.method === 'GET') return J({ ok: true, ...flags(env) });
+      if (path === '/config' && req.method === 'GET') return J({ ok: true, ...(await allFlags(env)) });
       if (path === '/aadhaar/status' && req.method === 'GET') return aadhaarStatus(env, url);
       if (req.method !== 'POST') return J({ ok: false, error: 'method' }, 405);
       if (path === '/submit') {
@@ -432,6 +466,7 @@ export async function onRequest(ctx) {
       }
       const body = await req.json().catch(() => ({}));
       if (path === '/otp/send') return otpSend(env, req, body);
+      if (path === '/otp/state') { let st = 'waiting'; try { if (env.WACODE && body.id) st = await env.WACODE.state(String(body.id).slice(0, 200)); } catch { } return J({ ok: true, state: st }); }
       if (path === '/otp/verify') return otpVerify(env, body);
       if (path === '/verify') { if (await limited(env, 'vf:' + (req.headers.get('cf-connecting-ip') || ''), 60, 3600)) return J({ ok: false, message: 'Too many checks. Please wait.' }, 429); return verifyOnline(env, body); }
       if (path === '/aadhaar/start') return aadhaarStart(env, body);

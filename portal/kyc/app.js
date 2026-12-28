@@ -8,27 +8,12 @@
 
   /* ---------------- state ---------------- */
   function newRef() { var d = new Date(), a = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', r = ''; for (var i = 0; i < 5; i++) r += a[Math.floor(Math.random() * a.length)]; return 'YAM-KYC-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + r; }
-  var blank = function () { return { ref: newRef(), flow: 2, step: 0, constitution: '', office: '', role: '', signer: '', photoWho: '', goods: [], schemes: [], trade: { ports: [], modes: [] }, entity: {}, ids: { gstRegistered: '', gstins: [{ no: '' }] }, addr: {}, contact: {}, people: [], bank: {}, verify: {}, consent: {}, hp: '' }; };
-  var S = blank(), FILES = {}, SERVER = { loaded: false, otp: {}, verify: {}, aadhaar: false, turnstile: '' }, UI = { errors: {}, busy: '' };
+  var blank = function () { return { ref: newRef(), flow: 3, at: 'type', constitution: '', count: '', sign: '', giver: '0', signer: '', office: '', role: '', photoWho: '', trade: { ports: [], modes: [] }, entity: {}, ids: { gstRegistered: 'yes', gstins: [{ no: '' }] }, addr: {}, contact: {}, people: [], bank: {}, verify: {}, consent: {}, hp: '' }; };
+  var S = blank(), FILES = {}, SERVER = { loaded: false, otp: {}, verify: {}, aadhaar: false, turnstile: '' }, UI = { errors: {}, busy: '', open: {} };
   var KEY = 'yam-kyc-draft-v1';
-  /* Drafts: the ten-step form before 27/12/2026 saved its step number in `step`. This form saves its own in `at`, and keeps the nearest
-   * old number in `step`, so a half-filled form opens in either version with every answer kept. */
-  var OLD_STEP = [0, 0, 0, 2, 1, 3, 4, 5, 6, 8, 8, 8, 9, 10];
-  function save() { try { var c = JSON.parse(JSON.stringify(S)); c.at = S.step; c.step = OLD_STEP[S.step] || 0; localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) { } }
-  function load() {
-    try {
-      var r = localStorage.getItem(KEY); if (!r) return; var o = JSON.parse(r); if (!o || !o.ref) return;
-      if (o.flow === 2) o.step = +o.at || 0;
-      else {
-        if (o.submitted || o.step >= 10) return;
-        o.flow = 2; delete o.comp; o.step = o.constitution ? 1 : 0; // the office and the person who signs are new questions
-        var sg = (o.people || []).filter(function (p) { return p && p.signatory; });
-        o.signer = sg.length ? (sg.some(function (p) { return !YS.isPrincipal(p); }) ? 'out' : 'in') : '';
-        sg.forEach(function (p) { if (YS.isPrincipal(p)) p.lead = true; });
-      }
-      delete o.at; S = Object.assign(blank(), o); syncPeople();
-    } catch (e) { }
-  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+  /* a draft of the form as it was before 29/12/2026 (flow 2 or older) asked in another order, so it is not reopened */
+  function load() { try { var o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && o.ref && o.flow === 3 && !o.submitted) S = Object.assign(blank(), o); } catch (e) { } }
   function get(p) { return p.split('.').reduce(function (o, k) { return o == null ? o : o[k]; }, S); }
   function set(p, v) { var ks = p.split('.'), o = S; for (var i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null) o[ks[i]] = {}; o = o[ks[i]]; } o[ks[ks.length - 1]] = v; save(); }
 
@@ -38,22 +23,6 @@
     if (body) o.body = JSON.stringify(body);
     return fetch(CFG.api + path, o).then(function (r) { if (r.status === 401) { location.href = '/portal/?next=kyc'; } return r.json().catch(function () { return { ok: false, error: 'bad_response' }; }); }).catch(function () { return { ok: false, error: 'offline' }; });
   }
-
-  /* ---------------- icons ---------------- */
-  var IC = {
-    building: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/>',
-    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
-    'user-tie': '<circle cx="12" cy="7" r="4"/><path d="M5 21c0-4 3-6 7-6s7 2 7 6M12 12l-1.5 3L12 20l1.5-5z"/>',
-    users: '<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c.7-3.6 3.4-5.5 7-5.5s6.300 1.900 7 5.500M16 14.500c3 0 5 1.500 6 4.500"/>',
-    handshake: '<path d="M3 12l4-4 4 2 3-2 4 3 3-1M3 12l6 6 2-1 2 2 2-1 2 1 3-3"/>',
-    landmark: '<path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 21h18"/>',
-    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
-    'ship-in': '<path d="M3 17l2 3h14l2-3zM6 17V9h12v8M12 3v6M9 6l3 3 3-3"/>',
-    'ship-out': '<path d="M3 17l2 3h14l2-3zM6 17V11h12v6M12 9V3M9 6l3-3 3 3"/>',
-    both: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>'
-  };
-  var icon = function (n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || IC.building) + '</svg>'; };
 
   /* ---------------- field helpers ---------------- */
   var RULES = {}; // path -> function(value) => {l:'ok'|'err'|'warn'|'info', m}
@@ -80,306 +49,321 @@
     var cur = get(path) || [];
     return '<div class="chips">' + items.map(function (it) { var id = it.id || it, lab = it.label || it, on = multi ? cur.indexOf(id) >= 0 : cur === id; return '<span class="chip' + (on ? ' sel' : '') + '" role="button" tabindex="0" data-chip="' + path + '" data-val="' + esc(id) + '" data-multi="' + (multi ? 1 : 0) + '">' + esc(lab) + '</span>'; }).join('') + '</div>';
   }
-  function yesno(path, label) {
-    var v = get(path) || '';
-    return '<div style="margin:8px 0"><div style="font-size:14px;margin-bottom:5px">' + esc(label) + '</div><div class="chips">' + ['yes', 'no'].map(function (x) { return '<span class="chip' + (v === x ? ' sel' : '') + '" role="button" tabindex="0" data-chip="' + path + '" data-val="' + x + '" data-multi="0" data-rerender="1">' + (x === 'yes' ? 'Yes' : 'No') + '</span>'; }).join('') + '</div></div>';
-  }
-  var pill = function (st) { return st === 'verified' ? '<span class="pill ok">Verified</span>' : st === 'format' ? '<span class="pill info">Format OK, not verified online</span>' : st === 'failed' ? '<span class="pill err">Could not verify</span>' : ''; };
+  var pill = function (st) { return st === 'verified' ? '<span class="pill ok">Verified</span>' : st === 'pending' ? '<span class="pill info">YAM will check this</span>' : st === 'failed' ? '<span class="pill err">Could not verify</span>' : ''; };
 
   /* ---------------- derived ---------------- */
   var C = function () { return YS.C[S.constitution] || {}; };
-  var isExp = function () { return S.role !== 'import'; }, isImp = function () { return S.role !== 'export'; };
   function addrLine() { var a = S.addr || {}; return [a.l1, a.l2, a.city, a.state, a.pin].filter(Boolean).join(', '); }
-  var bizName = function () { var E = S.entity; return S.constitution === 'proprietorship' && (E.tradeName || '').trim() ? E.tradeName.trim() : (E.legalName || '').trim(); };
-  var single = function () { return S.constitution === 'proprietorship' || S.constitution === 'individual'; };
+  var single = function () { return S.constitution === 'proprietorship'; };
+  var bizName = function () { var E = S.entity; return ((single() ? E.tradeName : E.legalName) || '').trim(); };
   var isFirm = function () { return S.constitution === 'partnership' || S.constitution === 'llp'; };
+  /* a company authorises somebody else by a board resolution (Companies Act, s. 21); firms and LLPs by an authority letter */
+  var isCo = function () { return S.constitution === 'pvt'; };
   var office = function () { return YF.OFFICES[S.office] || YF.OFFICES.delhi; };
-  /* ---- who signs ----
-   * lead = the owner / partner / director who signs the papers, or who signs the authority letter (firms) or certifies the board resolution (companies) when somebody else is authorised.
-   * out  = that somebody else. signatory = signs the KYC papers and the letter for Customs. */
-  var leadsNeeded = function () { return isFirm() ? Math.max(1, Math.min(2, CFG.partnersWhoSign || 1)) : 1; };
+  var word = function () { return isCo() ? 'director' : isFirm() ? 'partner' : 'proprietor'; };
+  var Cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+  /* ---- people ----
+   * S.people = every proprietor, partner or director (as many as S.count says), then the one other person if S.sign is 'other'.
+   * S.sign   = who signs the papers: the number of that partner or director, or 'other'. S.giver = who signs that person's authority letter or certifies the board resolution.
+   * lead, signatory and signer are worked out from these; the letters, the PDF and YAM's server read them. */
   var isOut = function (p) { return !YS.isPrincipal(p); };
+  function newPerson() { return { role: YS.personRoles(S)[0] }; }
   function syncPeople() {
     if (!S.constitution) return;
-    if (!YS.canAuthorise(S.constitution)) S.signer = 'in';
-    var n = leadsNeeded(), out = null, i;
-    for (i = S.people.length - 1; i >= 0; i--) if (isOut(S.people[i])) {
-      if (S.signer === 'in' || (out && !S.people[i].signatory)) dropPerson(i); // S.signer '' (not asked yet): keep
-      else if (S.signer === 'out') { if (out) dropPerson(S.people.indexOf(out)); out = S.people[i]; }
+    if (single()) { S.count = '1'; S.sign = '0'; }
+    var n = +S.count || 0, own, i;
+    for (i = S.people.length - 1; i >= 0; i--) if (isOut(S.people[i]) && S.sign !== 'other') dropPerson(i);
+    own = S.people.filter(YS.isPrincipal).length;
+    while (own > n) dropPerson(--own);
+    while (own < n) addPerson(own++);
+    if (S.sign !== '' && S.sign !== 'other' && +S.sign >= n) S.sign = '';
+    if (+S.giver >= n) S.giver = '0';
+    if (S.sign === 'other' && n) { if (!S.people[n]) S.people.push({}); S.people[n].role = YS.OUTSIDER; }
+    S.signer = S.sign === 'other' ? 'out' : S.sign === '' ? '' : 'in';
+    var lead = S.sign === 'other' ? +S.giver : S.sign === '' ? -1 : +S.sign;
+    S.people.forEach(function (p, k) { p.lead = k === lead; p.signatory = S.signer === 'out' ? isOut(p) : p.lead; });
+    if (single()) { // the business and its owner have one PAN, so it is asked for and checked once
+      var me = S.people[0]; me.name = S.entity.legalName || ''; me.pan = S.entity.pan || ''; me.role = 'Proprietor';
+      if (S.verify.pan) S.verify.pv0 = S.verify.pan; else delete S.verify.pv0;
     }
-    while (S.people.filter(YS.isPrincipal).length < n) S.people.push(newPerson());
-    var left = n; S.people.forEach(function (p) { if (isOut(p)) p.lead = false; else if (p.lead && left > 0) left--; else p.lead = false; });
-    S.people.forEach(function (p) { if (left > 0 && !isOut(p) && !p.lead) { p.lead = true; left--; } });
-    if (S.signer === 'out') { if (!out) S.people.push(out = {}); out.role = YS.OUTSIDER; }
-    S.people.forEach(function (p) { p.signatory = S.signer === 'out' ? isOut(p) : S.signer === 'in' ? !!p.lead : !!p.signatory; });
-    if (single()) { var me = S.people[0]; if (me.name !== S.entity.legalName || V.up(me.pan) !== V.up(S.entity.pan)) delete S.verify.pv0; me.name = S.entity.legalName || ''; me.pan = S.entity.pan || ''; me.mobile = me.mobile || S.contact.mobile || ''; me.email = me.email || S.contact.email || ''; }
   }
-  /* people, GSTINs, their documents and their online checks are all numbered, so removing one moves the later ones up */
-  function shift(o, re, i) { var n = {}; Object.keys(o).forEach(function (k) { var m = re.exec(k); if (!m || +m[2] < i) n[k] = o[k]; else if (+m[2] > i && m[1] !== 'aad') n[m[1] + (+m[2] - 1)] = o[k]; }); return n; } // an Aadhaar check is signed for its number, so it is asked again
-  function dropPerson(i) { S.people.splice(i, 1); FILES = shift(FILES, /^((?:padr|pph|ppan|paad)_)(\d+)$/, i); S.verify = shift(S.verify, /^(pv|aad)(\d+)$/, i); }
+  /* people, GSTINs, their documents and their online checks are numbered, so adding or removing one moves the later ones */
+  var OF_PERSON = /^((?:padr|pph|ppan|paad)_)(\d+)$/, CHECKS = /^(pv|aad)(\d+)$/;
+  function shift(o, re, i, by) { var n = {}; Object.keys(o).forEach(function (k) { var m = re.exec(k); if (!m || +m[2] < i) n[k] = o[k]; else if ((by > 0 || +m[2] > i) && m[1] !== 'aad') n[m[1] + (+m[2] + by)] = o[k]; }); return n; } // an Aadhaar check is signed for its number, so it is asked again
+  function dropPerson(i) { S.people.splice(i, 1); FILES = shift(FILES, OF_PERSON, i, -1); S.verify = shift(S.verify, CHECKS, i, -1); }
+  function addPerson(i) { S.people.splice(i, 0, newPerson()); FILES = shift(FILES, OF_PERSON, i, 1); S.verify = shift(S.verify, CHECKS, i, 1); }
   var leads = function () { return S.people.filter(function (p) { return p.lead; }); }, outsider = function () { return S.people.filter(isOut)[0]; };
   var roleOf = function (p) { return isOut(p) ? (p.designation || '').trim() : p.role; };
   var signers = function () { return S.signer === 'out' ? [outsider() || {}] : leads(); };
   var asSigner = function (p) { return { name: (p.name || '').trim(), role: roleOf(p) || '', din: C().din ? p.din : '', pan: p.pan }; };
   var andJoin = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
-  var namesOf = function (a) { return andJoin(a.map(function (p) { return (p.name || '').trim() || (roleOf(p) || 'the signatory'); })); };
-  /* a company authorises somebody else by a board resolution (Companies Act, s. 21); other bodies by an authority letter */
-  var isCo = function () { return /^(pvt|pub|opc|foreign)$/.test(S.constitution); };
+  var namesOf = function (a) { return andJoin(a.map(function (p) { return (p.name || '').trim() || (roleOf(p) || 'the signatory'); })) || 'the signatory'; };
   function letterData() {
-    return { indian: S.constitution !== 'foreign', soleDirector: S.constitution === 'opc' && S.people.filter(function (p) { return p.role === 'Director'; }).length < 2, name: bizName(), office: S.office, role: S.role, address: addrLine(), pan: S.entity.pan, regNo: C().regRe ? S.entity.regNo : '', regLabel: C().reg, dinLabel: C().din, signers: signers().map(asSigner), givers: leads().map(asSigner) };
+    return { indian: true, soleDirector: isCo() && +S.count === 1, name: bizName(), office: S.office, role: S.role, address: addrLine(), pan: S.entity.pan, regNo: C().regRe ? S.entity.regNo : '', regLabel: C().reg, dinLabel: C().din, signers: signers().map(asSigner), givers: leads().map(asSigner) };
   }
+
+  /* ---- papers: every slot carries `at`, the page that asks for it ---- */
   function paperSlots() {
-    var o = outsider(), a = [{ id: 'sl_auth', fmt: 'auth', group: 'Papers to sign', label: 'Authorisation letter for YAM Logistics', hint: 'It tells Customs that YAM clears your cargo.', by: signers(), req: true }];
-    if (S.signer === 'out' && isCo()) a.push({ id: 'sl_authority', fmt: 'resolution', group: 'Papers to sign', label: 'Board resolution for ' + ((o && o.name || '').trim() || 'the person who signs'), hint: 'The Board passes it at a meeting' + (letterData().soleDirector ? ', or the sole director enters it in the minutes book' : '') + '. The company then gives a certified true copy on its letterhead.', by: leads(), byWord: 'Certified by', byNote: 'or your company secretary', req: true });
-    else if (S.signer === 'out') a.push({ id: 'sl_authority', fmt: 'authority', group: 'Papers to sign', label: 'Authority letter for ' + ((o && o.name || '').trim() || 'the person who signs'), hint: 'It lets this person sign the KYC and customs papers for ' + (bizName() || 'the business') + '.', by: leads(), req: true });
+    var o = outsider(), a = [];
+    if (S.signer === 'out') {
+      var nm = (o && o.name || '').trim() || 'the person who signs';
+      a.push(isCo() ? { id: 'sl_authority', at: 'signer', fmt: 'resolution', group: 'Papers to sign', label: 'Board resolution for ' + nm, hint: 'The Board passes it at a meeting' + (letterData().soleDirector ? ', or the sole director enters it in the minutes book' : '') + '. The company then gives a certified true copy on its letterhead.', by: leads(), byWord: 'Certified by', byNote: 'or your company secretary', req: true }
+        : { id: 'sl_authority', at: 'signer', fmt: 'authority', group: 'Papers to sign', label: 'Authority letter for ' + nm, hint: 'It lets this person sign the KYC and customs papers for ' + (bizName() || 'the business') + '.', by: leads(), req: true });
+    }
+    a.push({ id: 'sl_auth', at: 'yam', fmt: 'auth', group: 'Papers to sign', label: 'Authorisation letter for YAM Logistics', hint: 'It tells Customs that YAM clears your cargo.', by: signers(), req: true });
     return a;
   }
-  function photoSlots() { return [{ id: 'office_photo', group: 'Office photo', label: 'Office photo with GPS location' + (S.ids.gstRegistered === 'yes' ? ' and GST board' : ''), req: true }]; }
+  function photoSlots() { return [{ id: 'office_photo', at: 'photo', group: 'Office photo', label: 'Office photo with GPS location and GST board', req: true }]; }
   /* PAN and Aadhaar of every owner, partner, director and authorised person; each one signs their own copies (rule of 27/12/2026) */
   function personSlots() {
     var out = [];
     S.people.forEach(function (p, i) {
-      var nm = (p.name || '').trim() || 'Person ' + (i + 1), g = 'People: ' + nm;
-      out.push({ id: 'ppan_' + i, group: g, label: 'PAN card - ' + nm, hint: 'Clear copy.', req: true, person: i });
-      out.push({ id: 'paad_' + i, group: g, label: 'Aadhaar card - ' + nm, hint: 'Masked copy: hide the first 8 digits with the Mask button. A foreign national without Aadhaar gives a passport copy.', req: true, person: i });
-      out.push({ id: 'padr_' + i, group: g, label: 'Address proof - ' + nm, hint: 'Only if the Aadhaar does not show the current address.', req: 'if', person: i });
-      out.push({ id: 'pph_' + i, group: g, label: 'Passport-size photograph - ' + nm, hint: 'Recent, clear, face visible.', req: true, person: i });
+      var nm = (p.name || '').trim() || (isOut(p) ? 'the authorised signatory' : Cap(word()) + ' ' + (i + 1)), g = 'People: ' + nm, at = isOut(p) ? 'signer' : 'person:' + i;
+      out.push({ id: 'ppan_' + i, at: single() ? 'papers' : at, group: g, label: 'PAN card - ' + nm, hint: 'Clear copy.', req: true, person: i });
+      out.push({ id: 'paad_' + i, at: at, group: g, label: 'Aadhaar card - ' + nm, hint: 'Hide the first 8 digits with the Mask button. A foreign national without Aadhaar gives a passport copy.', req: true, person: i });
+      if (p.signatory) out.push({ id: 'pph_' + i, at: single() ? at : 'signer', group: g, label: 'Passport-size photograph - ' + nm, hint: 'Recent, clear, face visible.', req: true, person: i });
+      out.push({ id: 'padr_' + i, at: at, group: g, label: 'Address proof - ' + nm, hint: 'Only if the Aadhaar does not show the current address.', req: 'if', person: i });
     });
     return out;
   }
-  function docSlots() { return YS.docSlots(S).concat(personSlots()); }
-  function allSlots() { return paperSlots().concat(photoSlots(), docSlots()); }
+  function allSlots() { var d = YS.docSlots(S), after = function (s) { return /^(proof|trade)$/.test(s.at); }; return paperSlots().concat(d.filter(function (s) { return !after(s); }), personSlots(), d.filter(after), photoSlots()); }
+  function slotsAt(at) { return allSlots().filter(function (s) { return s.at === at; }); }
   function fileCount(id) { return (FILES[id] || []).length; }
-  function missingDocs(list) { return (list || allSlots()).filter(function (s) { return s.req === true && !fileCount(s.id); }); }
-  function totalBytes() { var n = 0; Object.keys(FILES).forEach(function (k) { FILES[k].forEach(function (f) { n += f.size; }); }); return n; }
+  function totalBytes() { var n = 0; allSlots().forEach(function (s) { (FILES[s.id] || []).forEach(function (f) { n += f.size; }); }); return n; }
+  function needFiles(e, at, skip) { slotsAt(at).forEach(function (s) { if (s.req === true && !(skip && skip.test(s.id)) && !fileCount(s.id)) e['file.' + s.id] = 'Add: ' + s.label; }); return e; }
 
-  /* ---------------- steps ---------------- */
-  var STAGES = ['Start', 'Business', 'People', 'Papers', 'Send'];
-  var STEPS = [
-    { id: 'type', stage: 0, render: rType, check: cType },
-    { id: 'office', stage: 0, render: rOffice, check: cOffice },
-    { id: 'signer', stage: 0, render: rSigner, check: cSigner },
-    { id: 'entity', stage: 1, render: rEntity, check: cEntity },
-    { id: 'trade', stage: 1, render: rTrade, check: cTrade },
-    { id: 'addr', stage: 1, render: rAddr, check: cAddr },
-    { id: 'contact', stage: 1, render: rContact, check: cContact },
-    { id: 'people', stage: 2, render: rPeople, check: cPeople },
-    { id: 'bank', stage: 2, render: rBank, check: cBank },
-    { id: 'papers', stage: 3, render: rPapers, check: function () { return {}; } },
-    { id: 'photo', stage: 3, render: rPhoto, check: function () { return {}; } },
-    { id: 'docs', stage: 3, render: rDocs, check: cDocs },
-    { id: 'review', stage: 4, render: rReview, check: cReview }
-  ];
-  var stepNo = function (id) { for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return i; };
+  /* ---------------- pages ----------------
+   * Order asked for on 29/12/2026: kind of firm, the company and its papers, bank, number of people, each person, who signs, then address proof, photo and the rest. */
+  var STAGES = ['Company', 'Bank', 'People', 'Office', 'Send'];
+  function pages() {
+    var a = [
+      { id: 'type', stage: 0, name: 'Type of firm', render: rType, check: cType },
+      { id: 'company', stage: 0, name: 'Company details', render: rCompany, check: cCompany },
+      { id: 'papers', stage: 0, name: 'Company papers', render: rPapers, check: cPapers },
+      { id: 'bank', stage: 1, name: 'Bank account', render: rBank, check: cBank }
+    ];
+    if (!single()) a.push({ id: 'count', stage: 2, name: 'Number of ' + word() + 's', render: rCount, check: cCount });
+    S.people.forEach(function (p, i) { if (!isOut(p)) a.push({ id: 'person:' + i, stage: 2, name: (p.name || '').trim() || Cap(word()) + ' ' + (i + 1), render: function () { return rPerson(i); }, check: function () { return cPerson(i); } }); });
+    if (!single()) a.push({ id: 'signer', stage: 2, name: 'Authorised signatory', render: rSigner, check: cSigner });
+    return a.concat([
+      { id: 'proof', stage: 3, name: 'Address proof', render: rProof, check: cProof },
+      { id: 'photo', stage: 3, name: 'Office photo', render: rPhoto, check: function (all) { return all ? needFiles({}, 'photo') : {}; } },
+      { id: 'yam', stage: 4, name: 'YAM office and authorisation letter', render: rYam, check: cYam },
+      { id: 'contact', stage: 4, name: 'Contact person', render: rContact, check: cContact },
+      { id: 'trade', stage: 4, name: 'Your trade', render: rTrade, check: cTrade },
+      { id: 'review', stage: 4, name: 'Check and send', render: rReview, check: cReview }
+    ]);
+  }
+  function here(a) { for (var i = 0; i < a.length; i++) if (a[i].id === S.at) return i; return 0; }
   function pick(k, arr, cls) { return '<div class="pick ' + (cls || '') + '">' + arr.map(function (x) { return '<button type="button" data-pick="' + k + '" data-val="' + x[0] + '" aria-pressed="' + (get(k) === x[0]) + '"><span><b>' + esc(x[1]) + '</b>' + (x[2] ? '<small>' + esc(x[2]) + '</small>' : '') + '</span></button>'; }).join('') + '</div>'; }
+  var PAN_RULE = function (v) { return !V.isPAN(v) ? bad('PAN is 10 characters, e.g. ABCDE1234F') : V.up(v)[3] === 'P' ? ok() : bad('This is not a person\'s PAN'); };
 
   /* ---- type ---- */
-  var FIRST = ['pvt', 'partnership', 'llp', 'proprietorship'];
   function rType() {
-    var opt = function (c) { return '<option value="' + c.id + '"' + (S.constitution === c.id ? ' selected' : '') + '>' + esc(c.label) + '</option>'; };
-    var reg = { pvt: 'Certificate of Incorporation, MoA and AoA', pub: 'Certificate of Incorporation, MoA and AoA', opc: 'Certificate of Incorporation, MoA and AoA', llp: 'LLP certificate and LLP agreement', partnership: 'Partnership deed', proprietorship: 'Proof of the business name', individual: '' }[S.constitution];
-    return '<h1>What type of company are you?</h1><p class="lead">We use this to ask only for the papers that fit you. The whole form takes about 15 minutes. Your answers are kept on this device if you stop midway, but uploaded files are not.</p>' +
-      '<div class="q"><label class="f" for="type">Type of company</label><select class="big" id="type" data-type><option value="">Choose from the list</option>' + FIRST.map(function (id) { return opt(YS.C[id]); }).join('') + '<optgroup label="Other types">' + YS.CONSTITUTIONS.filter(function (c) { return FIRST.indexOf(c.id) < 0; }).map(opt).join('') + '</optgroup></select></div>' +
-      '<div class="need"><h3>Keep these handy</h3><ul><li>PAN, IEC and GST certificate</li>' + (reg === '' ? '' : '<li>' + esc(S.constitution ? reg || 'Registration papers of the ' + C().label : 'Company papers, such as the incorporation certificate or partnership deed') + '</li>') + '<li>A utility bill for your office, and the rent agreement if it is rented</li><li>A cancelled cheque</li><li>Your company stamp and letterhead</li></ul></div>';
+    return '<h1>What kind of firm are you?</h1><p class="lead">We ask only for the papers that fit your firm. The form takes about 15 minutes. Your answers are kept on this device if you stop midway, but uploaded files are not.</p>' +
+      '<div class="q">' + pick('constitution', YS.OFFERED.map(function (id) { var c = YS.C[id]; return [id, c.label, c.sub]; })) + '</div>' +
+      '<div class="need"><h3>Keep these handy</h3><ul><li>PAN card and GST certificate</li>' + (single() ? '' : '<li>' + ({ pvt: 'Certificate of Incorporation', llp: 'LLP certificate of incorporation', partnership: 'Partnership deed' }[S.constitution] || 'Incorporation certificate, or partnership deed') + '</li>') + '<li>A cancelled cheque</li><li>PAN and Aadhaar of ' + (S.constitution ? single() ? 'the proprietor' : 'every ' + word() : 'the proprietor, or of every partner or director') + '</li><li>A utility bill for your office, and the rent agreement if it is rented</li><li>Your company stamp and letterhead</li></ul></div>';
   }
-  function cType() { return S.constitution ? {} : { constitution: 'Choose your type of company.' }; }
+  function cType() { return S.constitution ? {} : { constitution: 'Choose the kind of firm.' }; }
 
-  /* ---- office ---- */
-  function rOffice() {
-    return '<h1>Which YAM office will handle your work?</h1><p class="lead">Your authorisation letter is made out for this office, and you send the signed originals there.</p>' +
-      '<div class="q">' + pick('office', ['delhi', 'mumbai'].map(function (k) { var o = YF.OFFICES[k]; return [k, o.label, o.lines.join(', ') + '. Handles ' + o.covers + '.']; }), 'two') + '</div>' +
-      '<div class="q"><h2>What should we clear for you?</h2>' + pick('role', [['import', 'Imports'], ['export', 'Exports'], ['both', 'Both']], 'three') + '</div>';
-  }
-  function cOffice() { var e = {}; if (!S.office) e.office = 'Choose the YAM office.'; if (!S.role) e.role = 'Choose imports, exports or both.'; return e; }
-
-  /* ---- who signs ---- */
-  var IN_ROLE = { pvt: 'Director', pub: 'Director', opc: 'Director', llp: 'Designated Partner', partnership: 'Partner', huf: 'Karta', trust: 'Trustee', aop: 'Office Bearer', govt: 'Nodal Officer', foreign: 'Director' };
-  function inTitle() { var n = leadsNeeded(); return { pvt: 'One of the directors', pub: 'One of the directors', opc: 'The director', llp: n > 1 ? 'Two of the partners' : 'One of the partners', partnership: n > 1 ? 'Two of the partners' : 'One of the partners', huf: 'The Karta', trust: 'A trustee or office bearer', aop: 'An office bearer', foreign: 'A director' }[S.constitution]; }
-  var DIN_RULE = function (v) { return V.isDIN(v) ? ok() : bad('8 digits'); }, PAN_RULE = function (v) { return V.isPAN(v) ? ok() : bad('PAN is 10 characters'); };
-  function rSigner() {
-    var c = S.constitution, h = '<h1>Who will sign the papers?</h1><p class="lead">This person signs the KYC papers and the letter that authorises YAM to clear your cargo.</p>', inR = (IN_ROLE[c] || 'owner').toLowerCase();
-    if (single()) return h + '<div class="need q"><h3>' + (c === 'proprietorship' ? 'Only the proprietor can sign' : 'You sign for yourself') + '</h3><p>' + (c === 'proprietorship' ? 'A proprietor cannot authorise someone else here. No authority letter is needed.' : 'No authority letter is needed.') + '</p></div><div class="q">' + fld('entity.legalName', c === 'proprietorship' ? 'Name of the proprietor' : 'Your full name', { req: true, help: 'As on the PAN card', auto: 'name' }) + '</div>';
-    if (!YS.canAuthorise(c)) h += '<div class="need q"><h3>The nodal officer signs</h3><p>This is the officer named in your office order.</p></div>';
-    else h += '<div class="q">' + pick('signer', [['in', inTitle(), isCo() ? 'No board resolution needed.' : 'No authority letter needed.'], isCo() ? ['out', 'Someone who is not a director', 'An officer or employee of the company. You will also give a board resolution, and this person\'s PAN and Aadhaar.'] : ['out', 'Someone else', 'You will also give an authority letter signed by ' + (leadsNeeded() > 1 ? 'two partners' : c === 'huf' ? 'the Karta' : (/^[aeiou]/.test(inR) ? 'an ' : 'a ') + (isFirm() ? 'partner' : inR)) + ', and this person\'s PAN and Aadhaar.']]) + '</div>';
-    if (!S.signer) return h;
-    syncPeople();
-    var one = function (p, title) { var i = S.people.indexOf(p), P = 'people.' + i + '.'; return '<div class="q">' + (title ? '<h2>' + esc(title) + '</h2>' : '') + '<div class="grid g2">' + fld(P + 'name', 'Name', { req: true, help: 'As on the PAN card' }) + (isOut(p) ? fld(P + 'designation', 'Position in the business', { req: true, help: 'For example Logistics Manager' }) + fld(P + 'pan', 'PAN', { up: true, max: 10, req: true, rule: PAN_RULE }) : (YS.personRoles(S).length > 1 ? fld(P + 'role', 'Position', { select: YS.personRoles(S), req: true, help: C().din ? '\u00a0' : '' }) : '') + (C().din ? fld(P + 'din', C().din, { max: 8, inputmode: 'numeric', rule: DIN_RULE }) : '')) + '</div></div>'; };
-    var L = leads();
-    if (S.signer === 'out') h += one(outsider(), 'The person who will sign') + L.map(function (p, i) { return one(p, (L.length > 1 ? 'Partner ' + (i + 1) : 'The ' + (isFirm() ? 'partner' : inR)) + (isCo() ? ' who certifies the board resolution' : ' who signs the authority letter')); }).join('');
-    else h += L.map(function (p, i) { return one(p, L.length > 1 ? 'Partner ' + (i + 1) : ''); }).join('');
-    h += '<div class="need"><h3>Papers to be signed</h3><ul><li>Authorisation letter for YAM Logistics</li>' + (S.signer === 'out' ? (isCo() ? '<li>Board resolution for the person who signs</li>' : '<li>Authority letter for the person who signs</li>') : '') + '</ul><p class="help" style="margin-top:8px">We give you ' + (S.signer === 'out' ? 'a ready format for each one' : 'the ready format') + ', filled in with your details.</p></div>';
+  /* ---- company ---- */
+  function rCompany() {
+    var c = C(), h = '<h1>' + (single() ? 'Your business' : 'Company details') + '</h1><p class="lead">Write everything exactly as on your certificates.</p><div class="form"><div class="grid">';
+    h += single() ? fld('entity.tradeName', 'Name of the business', { req: true, auto: 'organization' }) + fld('entity.legalName', 'Name of the proprietor', { req: true, help: 'As on the PAN card', auto: 'name' })
+      : fld('entity.legalName', isCo() ? 'Name of the company' : 'Name of the firm', { req: true, help: 'As on the PAN card', auto: 'organization' });
+    if (c.reg) h += fld('entity.regNo', c.reg, { up: true, req: !!c.regRe, rule: c.regRe === 'cin' ? function (v) { return V.isCIN(v) ? ok('CIN format is right') : bad('CIN is 21 characters, e.g. U74899DL1987PTC027852'); } : c.regRe === 'llpin' ? function (v) { return V.isLLPIN(v) ? ok('LLPIN format is right') : bad('LLPIN looks like AAB-1234'); } : null });
+    h += '</div>' + (c.regRe === 'cin' ? verifyRow('cin', 'CIN', 'cin') : '');
+    h += '<h2>Address</h2><p class="help">The address on your GST certificate.</p><div class="grid" style="margin-top:12px">' + fld('addr.l1', 'Building and street', { req: true, auto: 'address-line1' }) + fld('addr.l2', 'Area or landmark', { auto: 'address-line2' }) + '</div>' +
+      '<div class="grid g3" style="margin-top:12px">' + fld('addr.city', 'City or district', { req: true }) + fld('addr.state', 'State', { select: YS.STATES, req: true }) + fld('addr.pin', 'PIN code', { req: true, inputmode: 'numeric', max: 6, rule: function (v) { return V.isPIN(v) ? ok() : bad('6 digits'); } }) + '</div></div>';
     return h;
   }
-  function cSigner() {
-    var e = {}; syncPeople();
-    if (single()) { if (!(S.entity.legalName || '').trim()) e['entity.legalName'] = 'Enter the name'; return e; }
-    if (!S.signer) return { signer: 'Choose who will sign.' };
-    S.people.forEach(function (p, i) { if (!p.lead && !isOut(p)) return; var P = 'people.' + i + '.'; if (!(p.name || '').trim()) e[P + 'name'] = 'Enter the name'; if (!isOut(p) && !p.role) e[P + 'role'] = 'Choose the position'; if (p.din && C().din && !V.isDIN(p.din)) e[P + 'din'] = C().din + ' is 8 digits'; if (isOut(p)) { if (!(p.designation || '').trim()) e[P + 'designation'] = 'Enter the position'; if (!V.isPAN(p.pan)) e[P + 'pan'] = 'Enter a valid PAN'; } });
-    return e;
-  }
-
-  /* ---- step 1 ---- */
-  function rTrade() {
-    return '<h1>Tell us about your trade</h1><p class="lead">A few details about what you ship, so we can serve you well.</p>' +
-      '<div class="form"><div class="grid g2">' + fld('trade.hs', 'Main HS codes / products', { help: 'e.g. 8481 valves, 3907 polymers', area: true, req: true }) + fld('trade.countries', 'Main countries you trade with', { area: true, req: true }) + '</div>' +
-      (isExp() ? '<h2>How do you export, GST-wise?</h2><p class="hint">This decides whether we need your LUT copy.</p>' + chips('trade.exportGst', [{ id: 'lut', label: 'Under LUT (without paying IGST)' }, { id: 'refund', label: 'Pay IGST and claim GST refund only' }, { id: 'both', label: 'Both (LUT and IGST refund)' }], false) + (UI.errors['trade.exportGst'] ? '<div class="hint err">' + esc(UI.errors['trade.exportGst']) + '</div>' : '') : '') +
-      '<h2>Ports you usually use</h2>' + chips('trade.ports', S.office === 'mumbai' ? CFG.ports.slice().sort(function (a, b) { return /Mumbai|JNPT|Mundra|Pipavav/.test(b) - /Mumbai|JNPT|Mundra|Pipavav/.test(a); }) : CFG.ports, true) + '<h2>Mode of transport</h2>' + chips('trade.modes', YS.MODES, true) +
-      '<div class="grid g3" style="margin-top:14px">' + fld('trade.volume', 'Expected shipments per month', { inputmode: 'numeric' }) + fld('trade.value', 'Expected annual trade value', { select: YS.TURNOVER }) + fld('trade.incoterm', 'Usual Incoterm', { select: YS.INCOTERMS }) + '</div>' +
-      '<div style="margin-top:12px">' + fld('trade.heard', 'How did you hear about us?', { select: YS.HEARD }) + '</div></div>';
-  }
-  function cTrade() { var e = {}; if (!(S.trade.hs || '').trim()) e['trade.hs'] = 'Required'; if (!(S.trade.countries || '').trim()) e['trade.countries'] = 'Required'; if (isExp() && !S.trade.exportGst) e['trade.exportGst'] = 'Please choose how you export.'; return e; }
-
-  /* ---- step 2 ---- */
-  function verifyRow(key, label, canLive) {
-    var v = (S.verify || {})[key] || {};
-    var live = SERVER.verify[canLive];
-    return '<div class="row" style="margin-top:6px;align-items:center;gap:10px"><span>' + (v.status || live ? '<b>' + esc(label) + '</b> ' : '') + pill(v.status) + (v.detail ? ' <small style="color:var(--mute)">' + esc(v.detail) + '</small>' : '') + '</span>' + (live ? '<button type="button" class="btn sm" data-verify="' + key + '" data-vtype="' + canLive + '"' + (UI.busy === key ? ' disabled' : '') + '>' + (UI.busy === key ? 'Checking...' : (v.status === 'verified' ? 'Check again' : 'Verify online')) + '</button>' : '') + '</div>';
-  }
-  function rEntity() {
-    var c = C(), person = single();
-    var h = '<h1>' + (person ? 'Your details' : 'Business details') + '</h1><p class="lead">Enter details exactly as on your certificates. We check each number for format and, where available, against government records.</p><div class="form">';
-    h += '<div class="grid g2">' + fld('entity.legalName', person ? 'Full name (as on PAN)' : 'Legal name of the entity', { req: true, help: 'As on PAN / incorporation certificate', auto: 'organization' }) +
-      fld('entity.tradeName', 'Trade / brand name (if different)') + '</div>';
-    if (c.reg) h += '<div class="grid g2" style="margin-top:12px">' + fld('entity.regNo', c.reg, { up: true, req: !!c.regRe, rule: c.regRe === 'cin' ? function (v) { return V.isCIN(v) ? ok('CIN format OK') : bad('CIN is 21 characters, e.g. U74899DL1987PTC027852'); } : c.regRe === 'llpin' ? function (v) { return V.isLLPIN(v) ? ok('LLPIN format OK') : bad('LLPIN looks like AAB-1234'); } : null }) +
-      fld('entity.incDate', person ? 'Date of birth' : 'Date of incorporation / registration', { type: 'date' }) + '</div>' + (c.regRe === 'cin' ? verifyRow('cin', 'CIN', 'cin') : '');
-    else h += '<div style="margin-top:12px">' + fld('entity.incDate', person ? 'Date of birth' : 'Date of commencement of business', { type: 'date' }) + '</div>';
-    h += '<h2>Tax and trade numbers</h2><div class="grid g2">';
-    h += fld('entity.pan', 'PAN of ' + (person ? 'the individual' : 'the entity'), { up: true, req: true, max: 10, rule: function (v) { v = V.up(v); if (!V.isPAN(v)) return bad('PAN is 10 characters, e.g. ABCDE1234F'); if (!V.panMatchesConstitution(v, S.constitution)) return warn('4th letter "' + v[3] + '" means ' + V.panHolderType(v) + ', which does not match what you selected.'); return ok(V.panHolderType(v) + ' PAN'); } });
-    h += fld('entity.iec', 'IEC (Importer Exporter Code)', { up: true, req: true, max: 10, rule: function (v) { return V.isIEC(v) ? ok('IEC format OK') : bad('IEC is 10 characters (normally the PAN or a 10-digit number)'); } });
-    h += '</div>' + verifyRow('pan', 'PAN', 'pan') + verifyRow('iec', 'IEC', 'iec');
-    h += '<div class="grid g2" style="margin-top:12px">' + fld('entity.iecDate', 'IEC issue date', { type: 'date' }) + fld('entity.udyam', 'Udyam registration no. (if any)', { up: true, rule: function (v) { return V.isUdyam(v) ? ok() : bad('Format: UDYAM-XX-00-0000000'); } }) + '</div>';
-    if (isExp()) h += '<div style="margin-top:12px">' + fld('entity.adCode', 'AD Code (14 digits, issued by your bank)', { rule: function (v) { return V.isADCode(v) ? ok() : bad('AD code is normally 14 digits'); } }) + '</div>';
-    h += '<h2>GST</h2>' + yesno('ids.gstRegistered', 'Are you registered under GST?');
-    if (S.ids.gstRegistered === 'yes') {
-      h += '<div id="gstlist">' + S.ids.gstins.map(function (g, i) {
-        var key = 'gst' + i;
-        return '<div class="gst"><div class="row">' + fld('ids.gstins.' + i + '.no', 'GSTIN ' + (S.ids.gstins.length > 1 ? '#' + (i + 1) : ''), { up: true, max: 15, req: i === 0, rule: function (v) { v = V.up(v); if (!V.isGSTIN(v)) return bad(v.length === 15 ? 'Check digit does not match: please re-check this GSTIN' : 'GSTIN is 15 characters'); var w = []; if (V.isPAN(S.entity.pan) && V.gstinPAN(v) !== V.up(S.entity.pan)) return bad('This GSTIN contains PAN ' + V.gstinPAN(v) + ', not the PAN above'); return ok('Valid format. State: ' + V.gstinState(v)); } }) +
-          (S.ids.gstins.length > 1 ? '<button type="button" class="btn sm" data-act="gst-del" data-i="' + i + '">Remove</button>' : '') + '</div>' + verifyRow(key, 'GSTIN', 'gstin') + '</div>';
-      }).join('') + '</div><button type="button" class="btn sm" data-act="gst-add">+ Add another GSTIN (other state / branch)</button>';
-    }
-    h += '<h2>Business profile</h2><div class="grid g2">' + fld('entity.nature', 'Nature of business', { select: YS.NATURE, req: true }) + fld('entity.turnover', 'Annual turnover', { select: YS.TURNOVER }) + '</div><div style="margin-top:12px">' + fld('entity.website', 'Website', { ph: 'https://' }) + '</div></div>';
-    return h;
-  }
-  function cEntity() {
-    var e = {}, E = S.entity;
-    if (!(E.legalName || '').trim()) e['entity.legalName'] = 'Required';
-    if (!V.isPAN(E.pan)) e['entity.pan'] = 'Enter a valid PAN';
-    if (!V.isIEC(E.iec)) e['entity.iec'] = 'Enter a valid IEC';
+  function cCompany() {
+    var e = {}, E = S.entity, a = S.addr;
+    if (single() && !(E.tradeName || '').trim()) e['entity.tradeName'] = 'Enter the name of the business';
+    if (!(E.legalName || '').trim()) e['entity.legalName'] = single() ? 'Enter the name of the proprietor' : 'Enter the name';
     if (C().regRe === 'cin' && !V.isCIN(E.regNo)) e['entity.regNo'] = 'Enter a valid CIN';
     if (C().regRe === 'llpin' && !V.isLLPIN(E.regNo)) e['entity.regNo'] = 'Enter a valid LLPIN';
-    if (!S.ids.gstRegistered) e['ids.gstRegistered'] = 'Please answer';
-    if (S.ids.gstRegistered === 'yes') S.ids.gstins.forEach(function (g, i) { if (!V.isGSTIN(g.no)) e['ids.gstins.' + i + '.no'] = 'Enter a valid GSTIN'; });
-    if (isExp() && E.adCode && !V.isADCode(E.adCode)) e['entity.adCode'] = 'AD code looks wrong';
-    if (!E.nature) e['entity.nature'] = 'Required';
-    if (V.isPAN(E.pan) && !V.panMatchesConstitution(E.pan, S.constitution)) e['entity.pan'] = 'This PAN is of a different holder type than the business type you chose. Go back and check, or correct the PAN.';
-    V.crossChecks({ pan: E.pan, iec: E.iec, gstins: (S.ids.gstins || []).map(function (g) { return g.no; }) }).forEach(function (x) { if (x.level === 'error') e['ids.gstins.0.no'] = x.msg; });
+    if (!(a.l1 || '').trim()) e['addr.l1'] = 'Enter the building and street'; if (!(a.city || '').trim()) e['addr.city'] = 'Enter the city'; if (!a.state) e['addr.state'] = 'Choose the state'; if (!V.isPIN(a.pin)) e['addr.pin'] = 'Enter the 6-digit PIN code';
     return e;
   }
 
-  /* ---- step 3 ---- */
-  function rAddr() {
-    return '<h1>Address</h1><p class="lead">The address on your GST / incorporation records. We must be able to verify that you function from here.</p><div class="form"><div class="grid">' +
-      fld('addr.l1', 'Address line 1 (building, street)', { req: true, auto: 'address-line1' }) + fld('addr.l2', 'Address line 2 (area, landmark)', { auto: 'address-line2' }) + '</div>' +
-      '<div class="grid g3" style="margin-top:12px">' + fld('addr.city', 'City / district', { req: true }) + fld('addr.state', 'State / UT', { select: YS.STATES, req: true }) + fld('addr.pin', 'PIN code', { req: true, inputmode: 'numeric', max: 6, rule: function (v) { return V.isPIN(v) ? ok() : bad('6 digits'); } }) + '</div>' +
-      '<h2>Premises</h2><div class="grid g2">' + fld('addr.premises', 'You operate from premises that are', { select: [{ v: 'owned', l: 'Owned' }, { v: 'rented', l: 'Rented or leased' }], req: true, help: 'Owned: we ask for a utility bill. Rented: the agreement and a utility bill in the owner\'s name.' }) + fld('addr.since', 'Operating from this address since (year)', { inputmode: 'numeric', max: 4 }) + '</div>' +
-      '<div style="margin-top:12px">' + fld('addr.branches', 'Other places of business / godowns / branches', { area: true, help: 'Addresses, one per line. Leave blank if none.' }) + '</div></div>' +
-      '<div class="note blue">We may visit or call to confirm that you operate from this address, as the Customs Brokers Licensing Regulations require us to check.</div>';
+  /* ---- online checks ---- */
+  function verifyRow(key, label, type) {
+    var v = S.verify[key] || {}, live = SERVER.verify[type];
+    if (!live && !v.status) return '';
+    return '<div class="row chkrow"><span><b>' + esc(label) + '</b> ' + pill(v.status) + (v.detail ? ' <small>' + esc(v.detail) + '</small>' : '') + '</span>' + (live ? '<button type="button" class="btn sm" data-verify="' + key + '" data-vtype="' + type + '"' + (UI.busy === key ? ' disabled' : '') + '>' + (UI.busy === key ? 'Checking...' : v.status === 'verified' ? 'Check again' : 'Verify') + '</button>' : '') + '</div>';
   }
-  function cAddr() { var e = {}, a = S.addr; if (!a.l1) e['addr.l1'] = 'Required'; if (!a.city) e['addr.city'] = 'Required'; if (!a.state) e['addr.state'] = 'Required'; if (!V.isPIN(a.pin)) e['addr.pin'] = 'Enter a 6-digit PIN'; if (!/^(owned|rented)$/.test(a.premises)) e['addr.premises'] = 'Choose owned or rented'; return e; }
+  /* a number has to be verified before the client goes on. If the checking service itself is down, the server says so (pending) and YAM checks it by hand */
+  function gate(e, key, type, path, what) {
+    var v = S.verify[key] || {}; if (e[path] || !SERVER.verify[type] || v.status === 'verified' || v.status === 'pending') return;
+    e[path] = v.status === 'failed' ? what + ' could not be verified. ' + (v.detail || '') : 'Press Verify to check ' + what.charAt(0).toLowerCase() + what.slice(1) + '.';
+  }
 
-  /* ---- step 4 ---- */
-  function otpBlock(ch, label, valPath, rule) {
-    var st = (S.verify || {})[ch] || {}, avail = SERVER.otp[ch === 'email' ? 'email' : 'sms'] || (ch === 'wa' && SERVER.otp.whatsapp);
-    var chan = ch === 'mobile' ? (SERVER.otp.sms ? 'sms' : (SERVER.otp.whatsapp ? 'whatsapp' : '')) : 'email';
-    var h = '';
-    if (st.status === 'verified') h = '<div style="margin-top:6px">' + pill('verified') + ' <small style="color:var(--mute)">' + esc(st.to) + '</small></div>';
-    else if (chan && SERVER.loaded) h = '<div class="row" style="margin-top:6px"><div>' + (UI.otp === ch ? '<input type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" data-otpcode="' + ch + '" style="margin:0">' : '<span class="hint info">We will send a 6-digit code' + (chan === 'whatsapp' ? ' on WhatsApp' : chan === 'sms' ? ' by SMS' : '') + '.</span>') + '</div>' +
-      (UI.otp === ch ? '<button type="button" class="btn sm" data-act="otp-check" data-ch="' + ch + '" data-chan="' + chan + '">Confirm</button>' : '<button type="button" class="btn sm" data-act="otp-send" data-ch="' + ch + '" data-chan="' + chan + '"' + (UI.busy === 'otp' + ch ? ' disabled' : '') + '>Send code</button>') + '</div>';
-    else h = '<span class="hint info">Online code check is not switched on yet. We will confirm this by call or email.</span>';
+  /* ---- company papers ---- */
+  function docHtml(s) { return '<div class="doc' + (UI.errors['file.' + s.id] ? ' miss' : '') + '" data-slot="' + s.id + '"><header><span>' + esc(s.label) + '</span>' + tag(s.req) + '</header>' + (s.hint ? '<p>' + esc(s.hint) + '</p>' : '') + slotHtml(s) + '</div>'; }
+  var byId = function (a, id) { return a.filter(function (s) { return s.id === id; })[0]; };
+  function rPapers() {
+    var sl = slotsAt('papers'), pid = single() ? 'ppan_0' : 'entity_pan', more = sl.filter(function (s) { return s.req !== true && s.id !== 'iec_cert'; }), rest = sl.filter(function (s) { return s.req === true && s.id !== pid && !/^gst_/.test(s.id); });
+    var h = '<h1>Company papers</h1><p class="lead">PAN and GST are a must, and we check both online. PDF or photo, up to ' + CFG.limits.fileMB + ' MB each.</p>';
+    h += '<div class="paper"><header><h2>PAN</h2>' + tag(true) + '</header><div class="grid">' + fld('entity.pan', single() ? 'PAN of the proprietor' : 'PAN of the ' + (isCo() ? 'company' : 'firm'), { up: true, req: true, max: 10, rule: function (v) { if (!V.isPAN(v)) return bad('PAN is 10 characters, e.g. ABCDE1234F'); return V.panMatchesConstitution(v, S.constitution) ? ok(V.panHolderType(v) + ' PAN') : bad('This is the PAN of: ' + V.panHolderType(v) + '. It does not fit the kind of firm you chose.'); } }) + '</div>' + verifyRow('pan', 'PAN', 'pan') + docHtml(byId(sl, pid)) + '</div>';
+    h += '<div class="paper"><header><h2>GST</h2>' + tag(true) + '</header>' + S.ids.gstins.map(function (g, i) {
+      return '<div class="gst"><div class="row">' + fld('ids.gstins.' + i + '.no', 'GSTIN' + (S.ids.gstins.length > 1 ? ' ' + (i + 1) : ''), { up: true, max: 15, req: true, rule: function (v) { v = V.up(v); if (!V.isGSTIN(v)) return bad(v.length === 15 ? 'Please re-check this number, one character is wrong' : 'GSTIN is 15 characters'); if (V.isPAN(S.entity.pan) && V.gstinPAN(v) !== V.up(S.entity.pan)) return bad('This GSTIN has another PAN in it: ' + V.gstinPAN(v)); return ok('State: ' + V.gstinState(v)); } }) +
+        (S.ids.gstins.length > 1 ? '<button type="button" class="btn sm" data-act="gst-del" data-i="' + i + '">Remove</button>' : '') + '</div>' + verifyRow('gst' + i, 'GSTIN', 'gstin') + docHtml(byId(sl, 'gst_' + i)) + '</div>';
+    }).join('') + '<button type="button" class="btn sm" data-act="gst-add">Add another GSTIN</button></div>';
+    if (rest.length) h += '<div class="paper"><header><h2>' + (isCo() ? 'Company documents' : 'Firm documents') + '</h2></header><div style="margin-top:12px">' + rest.map(docHtml).join('') + '</div></div>';
+    h += '<div class="paper"><header><h2>IEC</h2>' + tag(false) + '</header><div class="grid">' + fld('entity.iec', 'IEC number', { up: true, max: 10, rule: function (v) { return V.isIEC(v) ? ok() : bad('IEC is 10 characters'); } }) + '</div>' + docHtml(byId(sl, 'iec_cert')) + '</div>';
+    h += '<details data-g="more"' + (UI.open.more ? ' open' : '') + '><summary>MSME and other papers<small>Optional</small></summary><div class="grid g2">' + fld('entity.udyam', 'MSME (Udyam) number', { up: true, rule: function (v) { return V.isUdyam(v) ? ok() : bad('Format: UDYAM-XX-00-0000000'); } }) + fld('entity.website', 'Website', { ph: 'https://' }) + '</div><div style="margin-top:16px">' + more.map(docHtml).join('') + '</div></details>';
     return h;
   }
+  function cPapers() {
+    var e = {}, E = S.entity;
+    if (!V.isPAN(E.pan)) e['entity.pan'] = 'Enter a valid PAN'; else if (!V.panMatchesConstitution(E.pan, S.constitution)) e['entity.pan'] = 'This PAN does not fit the kind of firm you chose.';
+    gate(e, 'pan', 'pan', 'entity.pan', 'The PAN');
+    S.ids.gstins.forEach(function (g, i) { var p = 'ids.gstins.' + i + '.no'; if (!V.isGSTIN(g.no)) e[p] = 'Enter a valid GSTIN'; else if (V.isPAN(E.pan) && V.gstinPAN(g.no) !== V.up(E.pan)) e[p] = 'This GSTIN does not have your PAN in it'; gate(e, 'gst' + i, 'gstin', p, 'The GSTIN'); });
+    if (E.iec && !V.isIEC(E.iec)) e['entity.iec'] = 'IEC is 10 characters. Correct it or leave it empty.';
+    if (E.udyam && !V.isUdyam(E.udyam)) e['entity.udyam'] = 'Correct the MSME number or leave it empty.';
+    return needFiles(e, 'papers');
+  }
+
+  /* ---- bank ---- */
+  function rBank() {
+    return '<h1>Bank account</h1><p class="lead">We check this account online. It must be in the name of ' + esc((bizName() || 'the business').replace(/\.$/, '')) + '.</p><div class="form"><div class="grid g2">' +
+      fld('bank.holder', 'Account holder name', { req: true, help: 'As on the bank account' }) + fld('bank.type', 'Account type', { select: ['Current', 'Savings', 'Cash credit / OD', 'EEFC'] }) + fld('bank.name', 'Bank', { req: true }) + fld('bank.branch', 'Branch', { req: true }) +
+      fld('bank.acct', 'Account number', { inputmode: 'numeric', req: true, rule: function (v) { return V.isAccount(v) ? ok() : bad('9 to 18 digits'); } }) + fld('bank.ifsc', 'IFSC (code for NEFT and RTGS)', { up: true, max: 11, req: true, rule: function (v) { return V.isIFSC(v) ? ok() : bad('IFSC is 11 characters, e.g. HDFC0001234'); } }) + '</div>' + verifyRow('bank', 'Bank account', 'bank') +
+      '<p class="help">To check the account, a Rs. 1 credit may reach it.</p></div><div style="margin-top:20px">' + slotsAt('bank').map(docHtml).join('') + '</div>';
+  }
+  function cBank() {
+    var e = {}, b = S.bank, r = function (k, m) { if (!(b[k] || '').trim()) e['bank.' + k] = m; };
+    r('holder', 'Enter the account holder name'); r('name', 'Enter the bank'); r('branch', 'Enter the branch'); if (!V.isAccount(b.acct)) e['bank.acct'] = 'Enter the account number'; if (!V.isIFSC(b.ifsc)) e['bank.ifsc'] = 'Enter the IFSC';
+    if (!Object.keys(e).length) gate(e, 'bank', 'bank', 'bank.acct', 'The bank account');
+    return needFiles(e, 'bank');
+  }
+
+  /* ---- people ---- */
+  function rCount() {
+    var w = word(), a = []; for (var i = 1; i <= 20; i++) a.push(String(i));
+    return '<h1>How many ' + w + 's are there?</h1><p class="lead">Count every ' + w + '. Next, we ask for the details of each one, on a page of their own.</p><div class="q"><label class="f" for="cnt">Number of ' + w + 's</label><select class="big" id="cnt" data-count><option value="">Choose the number</option>' + a.map(function (x) { return '<option' + (S.count === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
+      '<div class="need"><h3>For each ' + w + '</h3><ul><li>Name and date of birth</li><li>PAN card</li><li>Aadhaar card</li></ul></div>';
+  }
+  function cCount() { return +S.count ? {} : { count: 'Choose the number of ' + word() + 's.' }; }
+  function personFields(i) {
+    var p = S.people[i], P = 'people.' + i + '.', out = isOut(p), roles = YS.personRoles(S), h = '<div class="grid g2">';
+    if (!single()) h += fld(P + 'name', 'Full name', { req: true, help: 'As on the PAN card' });
+    h += fld(P + 'dob', 'Date of birth', { type: 'date', req: true });
+    if (out) h += fld(P + 'designation', 'Position in the business', { req: true, help: 'For example Logistics Manager' }); else if (roles.length > 1) h += fld(P + 'role', 'Position', { select: roles, req: true });
+    if (!out && C().din) h += fld(P + 'din', C().din + ', if you have it at hand', { max: 8, inputmode: 'numeric', rule: function (v) { return V.isDIN(v) ? ok() : bad('8 digits'); } });
+    h += '</div>'; var sl = personSlots().filter(function (s) { return s.person === i && s.at !== 'papers' && !(/^pph_/.test(s.id) && s.at === 'signer'); });
+    if (!single()) h += '<h2 style="margin:26px 0 10px">PAN</h2><div class="grid">' + fld(P + 'pan', 'PAN number', { up: true, max: 10, req: true, rule: PAN_RULE }) + '</div>' + verifyRow('pv' + i, 'PAN', 'pan') + docHtml(sl.shift());
+    h += '<h2 style="margin:26px 0 10px">Aadhaar</h2>' + (SERVER.aadhaar ? '<div class="row chkrow"><span><b>Aadhaar</b> ' + pill((S.verify['aad' + i] || {}).status) + '</span><button type="button" class="btn sm" data-act="digilocker" data-i="' + i + '">Verify with DigiLocker</button></div>' : '') + sl.map(docHtml).join('');
+    return h;
+  }
+  function checkPerson(e, i) {
+    var p = S.people[i], P = 'people.' + i + '.', who = isOut(p) ? 'the authorised signatory' : word() + ' ' + (i + 1);
+    if (!(p.name || '').trim()) e[P + 'name'] = 'Enter the name of ' + who;
+    if (!p.dob) e[P + 'dob'] = 'Enter the date of birth'; else if (!(new Date(p.dob) < new Date()) || +p.dob.slice(0, 4) < 1900) e[P + 'dob'] = 'Check the date of birth';
+    if (isOut(p) && !(p.designation || '').trim()) e[P + 'designation'] = 'Enter the position in the business';
+    if (p.din && !isOut(p) && C().din && !V.isDIN(p.din)) e[P + 'din'] = C().din + ' is 8 digits';
+    if (single()) return;
+    if (!V.isPAN(p.pan) || V.up(p.pan)[3] !== 'P') e[P + 'pan'] = 'Enter the PAN of ' + who;
+    else S.people.forEach(function (q, k) { if (k !== i && V.up(q.pan) === V.up(p.pan)) e[P + 'pan'] = 'This PAN is already given for ' + ((q.name || '').trim() || 'another person') + '.'; });
+    gate(e, 'pv' + i, 'pan', P + 'pan', 'The PAN');
+  }
+  function rPerson(i) {
+    var w = word(), n = +S.count;
+    return '<h1>' + (single() ? 'The proprietor' : Cap(w) + (n > 1 ? ' ' + (i + 1) + ' of ' + n : '')) + '</h1><p class="lead">' + (single() ? esc(S.entity.legalName || '') + ' signs all the papers. A proprietor cannot authorise someone else.' : 'Details and papers of this ' + w + '.') + '</p>' + personFields(i);
+  }
+  function cPerson(i) { var e = {}; checkPerson(e, i); return needFiles(e, 'person:' + i); }
+
+  /* ---- authorised signatory ---- */
+  function names() { return S.people.filter(YS.isPrincipal).map(function (p, i) { return [String(i), (p.name || '').trim() || Cap(word()) + ' ' + (i + 1)]; }); }
+  function rSigner() {
+    var w = word(), o = S.people.length - 1, opt = function (cur) { return function (x) { return '<option value="' + x[0] + '"' + (cur === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }; };
+    var h = '<h1>Who is the authorised signatory?</h1><p class="lead">This person signs the KYC papers and the letter that authorises YAM to clear your cargo.</p><div class="q"><label class="f" for="sgn">Authorised signatory</label><select class="big" id="sgn" data-sign><option value="">Choose the person</option>' + names().map(opt(S.sign)).join('') + '<option value="other"' + (S.sign === 'other' ? ' selected' : '') + '>Other (not a ' + w + ')</option></select></div>';
+    if (!S.sign) return h;
+    if (S.sign !== 'other') return h + '<div class="need q"><p>' + esc(namesOf(signers())) + ' is a ' + w + ', so no ' + (isCo() ? 'board resolution' : 'authority letter') + ' is needed.</p></div>' + slotsAt('signer').map(docHtml).join('');
+    var pap = byId(paperSlots(), 'sl_authority'), ph = byId(personSlots(), 'pph_' + o);
+    h += '<div class="need q"><p>' + (isCo() ? 'The person must be an officer or employee of the company. We need a board resolution, and this person\'s PAN and Aadhaar.' : 'We need an authority letter signed by a partner, and this person\'s PAN and Aadhaar.') + '</p></div>';
+    h += '<div class="paper"><h2>Details of the authorised signatory</h2><div style="margin-top:14px">' + personFields(o) + docHtml(ph) + '</div></div>';
+    h += '<div class="q" style="margin-top:8px"><label class="f" for="gvr">' + (isCo() ? 'Which director certifies the board resolution?' : 'Which partner signs the authority letter?') + '</label><select id="gvr" data-giver>' + names().map(opt(S.giver)).join('') + '</select></div>';
+    return h + paperHtml(pap) + '<p class="say" role="status" id="say"></p>';
+  }
+  function cSigner(all) {
+    if (!S.sign) return { sign: 'Choose the authorised signatory.' };
+    var e = {}; if (S.sign === 'other') checkPerson(e, S.people.length - 1); return needFiles(e, 'signer', all ? null : /^sl_/); // the signed letter can follow, it is asked for again before sending
+  }
+
+  /* ---- address proof ---- */
+  function rProof() {
+    return '<h1>Address proof</h1><p class="lead">For the address you gave: ' + esc(addrLine() || 'your office') + '</p><div class="q"><h2>Is the office owned or rented?</h2>' + pick('addr.premises', [['owned', 'Owned', 'We need a utility bill.'], ['rented', 'Rented or leased', 'We need the agreement, and a utility bill in the owner\'s name.']], 'two') + '</div>' + slotsAt('proof').map(docHtml).join('') +
+      '<div style="margin-top:12px">' + fld('addr.branches', 'Other offices, branches or godowns', { area: true, help: 'One address on each line. Leave empty if there are none.' }) + '</div><div class="note blue">We may visit or call to confirm that you work from this address, as the customs rules require us to check.</div>';
+  }
+  function cProof() { return /^(owned|rented)$/.test(S.addr.premises) ? needFiles({}, 'proof') : { 'addr.premises': 'Choose owned or rented.' }; }
+
+  /* ---- YAM office and the letter ---- */
+  function rYam() {
+    var h = '<h1>Which YAM office will handle your work?</h1><p class="lead">Your authorisation letter is made out for this office, and you send the signed originals there.</p>' +
+      '<div class="q">' + pick('office', ['delhi', 'mumbai'].map(function (k) { var o = YF.OFFICES[k]; return [k, o.label, o.lines.join(', ') + '. Handles ' + o.covers + '.']; }), 'two') + '</div>' +
+      '<div class="q"><h2>What should we clear for you?</h2>' + pick('role', [['import', 'Imports'], ['export', 'Exports'], ['both', 'Both']], 'three') + '</div>';
+    if (!S.office || !S.role) return h;
+    return h + paperHtml(byId(paperSlots(), 'sl_auth')) + '<p class="say" role="status" id="say"></p>';
+  }
+  function cYam(all) { var e = {}; if (!S.office) e.office = 'Choose the YAM office.'; if (!S.role) e.role = 'Choose imports, exports or both.'; return S.office && S.role ? needFiles(e, 'yam', all ? null : /^sl_/) : e; }
+
+  /* ---- contact ---- */
+  /* The code step. Email: always needed. Mobile: a WhatsApp code from YAM's number; if WhatsApp cannot deliver it, or it has not come after a minute,
+   * the client may go on without it (status 'call') and YAM is told to confirm the number by a call. */
+  var codeOn = function (ch) { return ch === 'email' ? !!SERVER.otp.email : !!(SERVER.otp.whatsapp || SERVER.otp.sms); }, codeBy = function (ch) { return ch === 'email' ? 'email' : SERVER.otp.whatsapp ? 'whatsapp' : 'sms'; };
+  function otpBlock(ch) {
+    var v = S.verify[ch] || {}, u = UI['otp' + ch], busy = UI.busy === 'otp' + ch, wa = codeBy(ch) === 'whatsapp', by = wa ? ' on WhatsApp' : ch === 'email' ? ' by email' : ' by SMS', b = function (act, t, cls) { return '<button type="button" class="btn sm' + (cls || '') + '" data-act="' + act + '" data-ch="' + ch + '"' + (busy ? ' disabled' : '') + '>' + t + '</button>'; };
+    if (v.status === 'verified') return '<p class="code">' + pill('verified') + '</p>';
+    if (!codeOn(ch)) return '';
+    if (v.status === 'call') return '<p class="code"><span class="pill info">Not verified</span> We will call this number to confirm it.</p><p class="code">' + b('otp-send', 'Send a code again') + '</p>';
+    if (!u) return '<div class="code">' + b('otp-send', busy ? 'Sending...' : 'Send code' + by) + '</div>';
+    var skip = ch === 'mobile' && (u.fail || u.late) ? b('otp-skip', 'Go on without the code') : '', msg = u.err ? '<p class="err" role="alert">' + esc(u.err) + '</p>' : '';
+    if (u.fail) return '<div class="code">' + msg + '<div class="btns">' + b('otp-send', 'Try again') + skip + '</div></div>';
+    return '<div class="code"><label class="f" for="code-' + ch + '">6-digit code sent' + by + '</label><div class="row"><input type="text" id="code-' + ch + '" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-otpcode="' + ch + '" value="' + esc(u.code || '') + '">' + b('otp-check', busy ? 'Checking...' : 'Confirm', ' fill') + '</div>' + msg +
+      (u.late ? '<p class="help">' + (ch === 'email' ? 'No code yet? Look in the spam folder too.' : 'No code yet?') + '</p><div class="btns">' + b('otp-send', 'Send a new code') + skip + '</div>' : '<p class="help">The code works for 10 minutes.</p>') + '</div>';
+  }
+  function otpShow(ch, focus) { var o = $('#otp-' + ch); if (!o) return; var i = o.querySelector('input'), had = i && document.activeElement === i; if (i && UI['otp' + ch]) UI['otp' + ch].code = i.value; o.innerHTML = otpBlock(ch); i = o.querySelector('input'); if (i && (focus || had)) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   function rContact() {
-    var E = SERVER.otp || {};
-    return '<h1>Contact person</h1><p class="lead">The person who will send us shipment documents and receive our updates.</p><div class="form"><div class="grid g2">' +
+    var mob = function (v) { return (V.isMobileIN(v) || V.isPhoneIntl(v)) ? ok() : bad('Enter a valid mobile number'); };
+    return '<h1>Contact person</h1><p class="lead">The person who will send us shipment documents and get our updates.' + (codeOn('email') ? ' We check the email' + (codeOn('mobile') ? ' and the mobile, each' : '') + ' with a code.' : '') + '</p><div class="form"><div class="grid g2">' +
       fld('contact.name', 'Full name', { req: true, auto: 'name' }) + fld('contact.designation', 'Designation', { req: true }) + '</div>' +
       '<div class="grid g2" style="margin-top:12px"><div>' + fld('contact.email', 'Email', { type: 'email', req: true, auto: 'email', rule: function (v) { return V.isEmail(v) ? ok() : bad('Enter a valid email'); } }) + '<div id="otp-email">' + otpBlock('email') + '</div></div>' +
-      '<div>' + fld('contact.mobile', 'Mobile (India: 10 digits, or +country code)', { type: 'tel', req: true, auto: 'tel', rule: function (v) { return (V.isMobileIN(v) || V.isPhoneIntl(v)) ? ok() : bad('Enter a valid mobile number'); } }) + '<div id="otp-mobile">' + otpBlock('mobile') + '</div></div></div>' +
-      '<div class="grid g2" style="margin-top:12px">' + fld('contact.alt', 'Alternate mobile / landline') + fld('contact.accountsEmail', 'Accounts / billing email', { type: 'email' }) + '</div></div>' +
+      '<div>' + fld('contact.mobile', codeBy('mobile') === 'whatsapp' ? 'Mobile number with WhatsApp' : 'Mobile number', { type: 'tel', req: true, auto: 'tel', help: '10 digits. For a number outside India, start with + and the country code.', rule: mob }) + '<div id="otp-mobile">' + otpBlock('mobile') + '</div></div></div>' +
+      '<div class="grid g2" style="margin-top:12px">' + fld('contact.alt', 'Another mobile or landline') + fld('contact.accountsEmail', 'Email for bills', { type: 'email' }) + '</div></div>' +
       '<div class="note blue">We use these only for your shipments, billing and compliance. We never sell or share them.</div>';
   }
   function cContact() {
-    var e = {}, c = S.contact;
-    if (!(c.name || '').trim()) e['contact.name'] = 'Required'; if (!(c.designation || '').trim()) e['contact.designation'] = 'Required';
-    if (!V.isEmail(c.email)) e['contact.email'] = 'Enter a valid email';
-    if (!(V.isMobileIN(c.mobile) || V.isPhoneIntl(c.mobile))) e['contact.mobile'] = 'Enter a valid mobile';
-    var v = S.verify || {};
-    if (SERVER.otp.email && !(v.email && v.email.status === 'verified' && v.email.to === c.email)) e['contact.email'] = 'Please verify this email with the code we send';
-    if ((SERVER.otp.sms || SERVER.otp.whatsapp) && !(v.mobile && v.mobile.status === 'verified' && v.mobile.to === c.mobile)) e['contact.mobile'] = 'Please verify this mobile number with the code we send';
+    var e = {}, c = S.contact, v = S.verify, done = function (ch, re) { return !codeOn(ch) || (v[ch] && re.test(v[ch].status) && v[ch].to === c[ch]); };
+    if (!(c.name || '').trim()) e['contact.name'] = 'Enter the name'; if (!(c.designation || '').trim()) e['contact.designation'] = 'Enter the designation';
+    if (!V.isEmail(c.email)) e['contact.email'] = 'Enter a valid email'; else if (!done('email', /^verified$/)) e['contact.email'] = 'Confirm this email with the code we send.';
+    if (!(V.isMobileIN(c.mobile) || V.isPhoneIntl(c.mobile))) e['contact.mobile'] = 'Enter a valid mobile number'; else if (!done('mobile', /^(verified|call)$/)) e['contact.mobile'] = 'Confirm this mobile with the code we send.';
     return e;
   }
 
-  /* ---- step 5 ---- */
-  function newPerson() { return { role: YS.personRoles(S)[0], signatory: false, }; }
-  function rPeople() {
-    syncPeople(); var c = C(), solo = single();
-    var h = '<h1>' + esc(solo ? 'Your identity details' : c.people || 'People') + '</h1><p class="lead">' + (solo ? 'We need a copy of your PAN card and your Aadhaar card.' : 'We have added the people from your earlier answers. Add every other ' + esc((c.person || 'person').toLowerCase()) + ' too. We need the PAN and Aadhaar of each one, and each person signs their own copies.') + '</p>';
-    h += S.people.map(function (p, i) {
-      var P = 'people.' + i + '.', out = isOut(p);
-      var a = '<div class="paper"><header><h2>' + esc((p.name || '').trim() || (out ? 'The person who signs' : (c.person || 'Person') + ' ' + (i + 1))) + '</h2>' + (p.signatory ? '<span class="tag g">Signs the papers</span>' : p.lead ? '<span class="tag o">' + (isCo() ? 'Certifies the resolution' : 'Signs the authority letter') + '</span>' : '<button type="button" class="link" data-act="p-del" data-i="' + i + '">Remove</button>') + '</header>';
-      a += '<div class="grid g2" style="margin-top:12px">' + (solo ? '' : fld(P + 'name', 'Full name (as on PAN)', { req: true }) + (out ? fld(P + 'designation', 'Position in the business', { req: true }) : YS.personRoles(S).length > 1 ? fld(P + 'role', 'Position', { select: YS.personRoles(S), req: true }) : '')) + (solo ? '' : fld(P + 'pan', 'PAN', { up: true, max: 10, req: true, rule: PAN_RULE })) +
-        ((c.din && !out && /^(Director|Managing|Whole|Designated)/.test(p.role || '')) ? fld(P + 'din', c.din, { max: 8, inputmode: 'numeric', rule: DIN_RULE }) : '') +
-        fld(P + 'dob', 'Date of birth', { type: 'date' }) + fld(P + 'mobile', 'Mobile', { type: 'tel' }) + fld(P + 'email', 'Email', { type: 'email' });
-      a += '</div>';
-      if (SERVER.aadhaar) a += '<p>Aadhaar can be checked online: <button type="button" class="btn sm" data-act="digilocker" data-i="' + i + '">Verify with DigiLocker</button> ' + pill(((S.verify['aad' + i] || {}).status)) + '</p>';
-      if (SERVER.verify.pan || SERVER.aadhaar) a += '<p class="help">' + (out ? 'The PAN or Aadhaar of the person who signs must be checked online.' : solo ? 'Your PAN or Aadhaar must be checked online.' : 'The PAN or Aadhaar of at least one ' + esc((c.person || 'director').toLowerCase()) + ' must be checked online.') + '</p>' + verifyRow('pv' + i, 'PAN', 'pan') + (S.verify['aad' + i] && S.verify['aad' + i].status === 'verified' ? '<div>' + pill('verified') + ' Aadhaar via DigiLocker</div>' : '');
-      return a + '</div>';
-    }).join('');
-    if (!solo) h += '<button type="button" class="btn" data-act="p-add">Add another ' + esc((c.person || 'person').toLowerCase()) + '</button>';
-    return h;
-  }
-  function cPeople() {
-    var e = {}; syncPeople();
-    S.people.forEach(function (p, i) {
-      if (!(p.name || '').trim()) e['people.' + i + '.name'] = 'Required';
-      if (!V.isPAN(p.pan)) e['people.' + i + '.pan'] = 'Enter a valid PAN';
-      if (isOut(p) && !(p.designation || '').trim()) e['people.' + i + '.designation'] = 'Enter the position';
-    });
-    if (SERVER.verify.pan || SERVER.aadhaar) {
-      var okp = function (i) { var v = S.verify || {}; return (v['pv' + i] && v['pv' + i].status === 'verified') || (v['aad' + i] && v['aad' + i].status === 'verified'); };
-      var prin = [], first = -1; S.people.forEach(function (p, i) { if (YS.isPrincipal(p)) { prin.push(i); if (first < 0) first = i; } });
-      if (prin.length && !prin.some(okp)) e['people.' + first + '.name'] = 'Please verify the PAN or Aadhaar of at least one ' + (C().person || 'director').toLowerCase() + ' using the Verify button.';
-      S.people.forEach(function (p, i) { if (p.signatory && !YS.isPrincipal(p) && !okp(i)) e['people.' + i + '.name'] = 'This authorised signatory\'s PAN or Aadhaar must also be verified.'; });
-    }
-    return e;
-  }
 
-  /* ---- step 6 ---- */
-  function rBank() {
-    return '<h1>Bank details</h1><p class="lead">Used for refunds, drawback and payments. We check the account is real and in your name.</p><div class="form"><div class="grid g2">' +
-      fld('bank.holder', 'Account holder name', { req: true, help: 'As on the bank account' }) + fld('bank.name', 'Bank name', { req: true }) + fld('bank.branch', 'Branch') + fld('bank.type', 'Account type', { select: ['Current', 'Savings', 'Cash credit / OD', 'EEFC'] }) +
-      fld('bank.acct', 'Account number', { inputmode: 'numeric', req: true, rule: function (v) { return V.isAccount(v) ? ok() : bad('9 to 18 digits'); } }) + fld('bank.ifsc', 'IFSC', { up: true, max: 11, req: true, rule: function (v) { return V.isIFSC(v) ? ok() : bad('IFSC is 11 characters, e.g. HDFC0001234'); } }) + '</div>' + verifyRow('bank', 'Bank account', 'bank') +
-      '<div class="note blue">Online bank check sends a Rs. 1 test credit, or checks the account without a transfer, and confirms the account holder name.</div></div>';
+  /* ---- trade ---- */
+  function rTrade() {
+    return '<h1>Tell us about your trade</h1><p class="lead">A few details about what you ship, so we can serve you well.</p>' +
+      '<div class="form"><div class="grid g2">' + fld('trade.hs', 'Main HS codes or products', { help: 'e.g. 8481 valves, 3907 polymers', area: true, req: true }) + fld('trade.countries', 'Main countries you trade with', { area: true, req: true }) + '</div>' +
+      '<div class="grid g2" style="margin-top:14px">' + fld('entity.nature', 'Nature of business', { select: YS.NATURE, req: true }) + fld('entity.turnover', 'Yearly turnover', { select: YS.TURNOVER }) + '</div>' +
+      '<h2>Ports you usually use</h2>' + chips('trade.ports', S.office === 'mumbai' ? CFG.ports.slice().sort(function (a, b) { return /Mumbai|JNPT|Mundra|Pipavav/.test(b) - /Mumbai|JNPT|Mundra|Pipavav/.test(a); }) : CFG.ports, true) + '<h2>Mode of transport</h2>' + chips('trade.modes', YS.MODES, true) +
+      '<div class="grid g2" style="margin-top:14px">' + fld('trade.volume', 'Shipments you expect in a month', { inputmode: 'numeric' }) + fld('trade.value', 'Trade value you expect in a year', { select: YS.TURNOVER }) + fld('trade.incoterm', 'Usual Incoterm', { select: YS.INCOTERMS }) + fld('trade.heard', 'How did you hear about us?', { select: YS.HEARD }) + '</div></div>';
   }
-  function cBank() {
-    var e = {}, b = S.bank;
-    if (!(b.holder || '').trim()) e['bank.holder'] = 'Required'; if (!(b.name || '').trim()) e['bank.name'] = 'Required'; if (!V.isAccount(b.acct)) e['bank.acct'] = 'Enter the account number'; if (!V.isIFSC(b.ifsc)) e['bank.ifsc'] = 'Enter the IFSC';
-    if (!Object.keys(e).length && SERVER.verify.bank && !(S.verify.bank && S.verify.bank.status === 'verified')) e['bank.acct'] = 'Please click "Verify online" to check this bank account.';
-    return e;
-  }
+  function cTrade() { var e = {}; if (!(S.trade.hs || '').trim()) e['trade.hs'] = 'Enter what you ship'; if (!(S.trade.countries || '').trim()) e['trade.countries'] = 'Enter the countries'; if (!S.entity.nature) e['entity.nature'] = 'Choose the nature of business'; return e; }
 
-  /* ---- papers to sign ---- */
+  /* ---- uploads and letters ---- */
   function slotHtml(s, up) {
     var fs = FILES[s.id] || [];
     return '<div class="files">' + fs.map(function (f, k) { return '<div class="file">' + (f.thumb ? '<img src="' + f.thumb + '" alt="">' : '') + '<span>' + esc(f.name) + ' <small>' + V.humanSize(f.size) + '</small></span>' + (f.isImg && !/^(office_photo|sl_)/.test(s.id) ? '<button type="button" class="link" data-act="mask" data-s="' + s.id + '" data-k="' + k + '">Mask</button>' : '') + '<button type="button" class="link" data-act="rm" data-s="' + s.id + '" data-k="' + k + '">Remove</button></div>'; }).join('') + '</div>' +
       '<label class="up' + (fs.length ? ' more' : '') + '" data-drop="' + s.id + '">' + (fs.length ? 'Add another file' : up || 'Choose a file or take a photo') + '<input type="file" data-up-slot="' + s.id + '" accept="' + (s.id === 'office_photo' ? 'image/*' : '.pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,image/*') + '" multiple></label>';
   }
-  var tag = function (r) { return r === true ? '<span class="tag r">Required</span>' : r === 'if' ? '<span class="tag o">If applicable</span>' : '<span class="tag o">Optional</span>'; };
-  function rPapers() {
-    return '<h1>Papers to sign</h1><p class="lead">Download our format, print it on your letterhead, sign and stamp it, then upload it. If you already have your own format, upload that instead.</p>' + paperSlots().map(function (p) {
-      return '<div class="paper"><header><h2>' + esc(p.label) + '</h2>' + tag(p.req) + '</header><p>' + esc(p.hint) + '</p><p class="must"><b>' + (p.byWord || 'Signed by') + ':</b> ' + esc(namesOf(p.by)) + (p.byNote ? ', ' + p.byNote : '') + '</p>' +
-        '<div class="two"><div class="do"><i>1</i><div><b>Get the format, filled in with your details</b><div class="btns"><button type="button" class="btn" data-view="' + p.fmt + '">Read it</button><button type="button" class="btn" data-dl="docx" data-id="' + p.fmt + '">Word</button><button type="button" class="btn" data-dl="pdf" data-id="' + p.fmt + '">PDF</button></div></div></div>' +
-        '<div class="do"><i>2</i><div><b>Upload the signed copy, on our format or yours</b>' + slotHtml(p, 'Upload the signed copy') + '</div></div></div></div>';
-    }).join('') + '<p class="say" role="status" id="say"></p>' + (S.constitution === 'foreign' ? '<p class="help">Papers signed outside India must be apostilled or notarised.</p>' : '') + '<p class="help">Uploaded files are not kept if you close this page. If you need time to get the signatures, download the formats now and upload everything when you come back. Your answers will still be here.</p>';
+  var tag = function (r) { return r === true ? '<span class="tag r">Required</span>' : r === 'if' ? '<span class="tag o">If it applies</span>' : '<span class="tag o">Optional</span>'; };
+  function paperHtml(p) {
+    return '<div class="paper" data-slot="' + p.id + '"><header><h2>' + esc(p.label) + '</h2>' + tag(p.req) + '</header><p>' + esc(p.hint) + '</p><p class="must"><b>' + (p.byWord || 'Signed by') + ':</b> ' + esc(namesOf(p.by)) + (p.byNote ? ', ' + p.byNote : '') + '</p>' +
+      '<div class="two"><div class="do"><i>1</i><div><b>Get the format, filled in with your details</b><div class="btns"><button type="button" class="btn" data-view="' + p.fmt + '">Read it</button><button type="button" class="btn" data-dl="docx" data-id="' + p.fmt + '">Word</button><button type="button" class="btn" data-dl="pdf" data-id="' + p.fmt + '">PDF</button></div></div></div>' +
+      '<div class="do"><i>2</i><div><b>Upload the signed copy, on our format or yours</b>' + slotHtml(p, 'Upload the signed copy') + '</div></div></div><p class="help" style="margin-top:12px">Need time to get it signed? Download the format, press Continue, and add the signed copy at the end. Keep this page open, because uploaded files are lost when you close it.</p></div>';
   }
   function save_letter(id, kind, say) {
     var rows = YF.build(id, letterData()), nm = YF.LIST.filter(function (x) { return x.id === id; })[0].file, tell = function (t) { if (say) say.textContent = t; };
@@ -395,33 +379,20 @@
     var d = $('#dlg'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); d.scrollTop = 0;
   }
 
+
+
   /* ---- office photo ---- */
   var PLAY = 'https://play.google.com/store/apps/details?id=com.gpsmapcamera.geotagginglocationonphoto', APPLE = 'https://apps.apple.com/in/app/gps-map-camera-geotag-photo/id1503116917';
-  function photoWho() { var c = S.constitution, a = c === 'proprietorship' ? ['The proprietor'] : c === 'individual' ? ['You'] : /^(pvt|pub|opc|foreign)$/.test(c) ? ['A director'] : isFirm() ? ['A partner'] : ['The person who signs']; if (S.signer === 'out') a.push('The authorised signatory'); return a; }
+  function photoWho() { var a = [single() ? 'The proprietor' : 'A ' + word()]; if (S.signer === 'out') a.push('The authorised signatory'); return a; }
   function rPhoto() {
-    var w = photoWho(), g = S.ids.gstRegistered === 'yes';
-    return '<h1>A photo at your office</h1><p class="lead">One photo of ' + esc(w.map(function (x) { return x.toLowerCase(); }).join(' or ')) + ' at your office, next to the board with your ' + (c0() ? 'name' : 'company name') + (g ? ' and GST number' : '') + '. A GPS camera app prints the place and time on it.</p>' +
-      '<div class="photo"><figure class="sample">' + window.SAMPLE_SVG + '</figure><ul class="legend"><li><i>1</i><span>Face clearly visible, looking at the camera</span></li><li><i>2</i><span>Board readable: company name' + (g ? ' and GSTIN' : '') + '</span></li><li><i>3</i><span>Your office entrance or reception</span></li><li><i>4</i><span>Address, latitude, longitude, date and time all showing</span></li></ul></div>' +
+    var w = photoWho();
+    return '<h1>A photo at your office</h1><p class="lead">One photo of ' + esc(w.map(function (x) { return x.toLowerCase(); }).join(' or ')) + ' at your office, next to the board with your ' + 'company name and GST number' + '. A GPS camera app prints the place and time on it.</p>' +
+      '<div class="photo"><figure class="sample">' + window.SAMPLE_SVG + '</figure><ul class="legend"><li><i>1</i><span>Face clearly visible, looking at the camera</span></li><li><i>2</i><span>Board readable: company name and GSTIN</span></li><li><i>3</i><span>Your office entrance or reception</span></li><li><i>4</i><span>Address, latitude, longitude, date and time all showing</span></li></ul></div>' +
       (w.length > 1 ? '<div class="q"><h2>Who is in the photo?</h2>' + chips('photoWho', w, false) + '</div>' : '') +
       '<div class="q"><h2>How to take it</h2><ol class="steps"><li><div><b>Get the free GPS Map Camera app</b><div class="btns"><a class="btn fill" href="' + PLAY + '" target="_blank" rel="noopener">Android</a><a class="btn fill" href="' + APPLE + '" target="_blank" rel="noopener">iPhone</a></div><p class="help" style="margin-top:8px">Another GPS camera app is fine if the photo shows the same details.</p></div></li><li><div><b>Allow location, and leave it on automatic</b><p class="help">Take the photo while you are at the office. A location typed in by hand is not accepted.</p></div></li><li><div><b>Take the photo in daylight</b><p class="help">Ask someone else to click it, so that both you and the board fit in.</p></div></li><li><div><b>Upload the original from your phone</b><p class="help">Photos forwarded on WhatsApp lose detail.</p></div></li></ol></div>' +
-      '<div class="q"><h2>Your photo</h2>' + slotHtml(photoSlots()[0], 'Upload the office photo') + '</div>';
+      '<div class="q" data-slot="office_photo"><h2>Your photo</h2>' + slotHtml(photoSlots()[0], 'Upload the office photo') + '</div>';
   }
-  var c0 = function () { return S.constitution === 'individual'; };
-
-  /* ---- step 8 ---- */
   var ALLOWED = /\.(pdf|jpe?g|png|webp|heic|heif|docx?|xlsx?|csv|txt|zip)$/i;
-  function rDocs() {
-    var slots = docSlots(), groups = [], seen = {}, miss = missingDocs(slots).length; UI.open = UI.open || { 0: 1 };
-    slots.forEach(function (s) { if (!seen[s.group]) { seen[s.group] = []; groups.push(s.group); } seen[s.group].push(s); });
-    return '<h1>Your other documents</h1><p class="lead">PDF, photo, Word or Excel, up to ' + CFG.limits.fileMB + ' MB each. Phone photos are fine if every corner is visible and the text is readable. ' + (miss ? '<b>' + miss + '</b> required ' + (miss === 1 ? 'document is' : 'documents are') + ' still to upload.' : 'All required documents are in.') + '</p>' +
-      '<div class="need" style="margin-bottom:12px"><p>After you send the form, you print everything in one PDF. The company papers are signed by ' + esc(namesOf(signers())) + '. Each person signs their own PAN, Aadhaar and photo.</p></div>' +
-      '<div class="note red">Do not upload the full Aadhaar number. Press <b>Mask</b> on an Aadhaar photo to hide the first 8 digits before you send it.</div>' +
-      groups.map(function (g, gi) {
-        var ds = seen[g], rq = ds.filter(function (x) { return x.req === true; }), have = rq.filter(function (x) { return fileCount(x.id); }).length;
-        return '<details data-g="' + gi + '"' + (UI.open[gi] || (UI.showMissing && have < rq.length) ? ' open' : '') + '><summary>' + esc(g) + '<small>' + (rq.length ? have + ' of ' + rq.length + ' required' : 'Optional') + '</small></summary>' + ds.map(function (s) { return '<div class="doc' + (UI.showMissing && s.req === true && !fileCount(s.id) ? ' miss' : '') + '" data-slot="' + s.id + '"><header><span>' + esc(s.label) + '</span>' + tag(s.req) + '</header>' + (s.hint ? '<p>' + esc(s.hint) + '</p>' : '') + slotHtml(s) + '</div>'; }).join('') + '</details>';
-      }).join('') + '<p class="help" style="margin-top:12px">Total uploaded: ' + V.humanSize(totalBytes()) + ' of ' + CFG.limits.totalMB + ' MB allowed.</p>';
-  }
-  function cDocs() { var e = {}, m = missingDocs(docSlots()); UI.showMissing = true; if (m.length) { render(true); e.docs = m.length + ' required document' + (m.length === 1 ? ' is' : 's are') + ' missing: ' + m.slice(0, 4).map(function (s) { return s.label.split(' (')[0]; }).join(', ') + (m.length > 4 ? '...' : ''); } if (totalBytes() > CFG.limits.totalMB * 1048576) e.docs = 'Total size is over ' + CFG.limits.totalMB + ' MB. Please compress some files.'; return e; }
 
   function readFile(file) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(new Uint8Array(r.result)); }; r.onerror = rej; r.readAsArrayBuffer(file); }); }
   function imgFromBlob(blob) { return new Promise(function (res, rej) { var u = URL.createObjectURL(blob), im = new Image(); im.onload = function () { URL.revokeObjectURL(u); res(im); }; im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('decode')); }; im.src = u; }); }
@@ -448,6 +419,7 @@
       if (rec.size > CFG.limits.fileMB * 1048576) { msgs.push(rec.name + ': still larger than ' + CFG.limits.fileMB + ' MB after compressing.'); continue; }
       FILES[slot].push(rec);
     }
+    if (FILES[slot].length) delete UI.errors['file.' + slot];
     if (msgs.length) alert(msgs.join('\n'));
     var y = window.scrollY; render(true); window.scrollTo(0, y);
   }
@@ -468,16 +440,17 @@
     $('#ms', m).onclick = function () { cv.toBlob(function (b) { b.arrayBuffer().then(function (ab) { rec.bytes = new Uint8Array(ab); rec.type = 'image/jpeg'; rec.size = rec.bytes.length; rec.masked = true; delete rec.view; rec.name = rec.name.replace(/\.\w+$/, '') + '-masked.jpg'; rec.thumb = URL.createObjectURL(b); m.remove(); render(true); }); }, 'image/jpeg', 0.9); };
   }
 
+
   /* ---- step 9 ---- */
   function rReview() {
-    var E = S.entity, miss = missingDocs(), cc = V.crossChecks({ pan: E.pan, iec: E.iec, gstins: (S.ids.gstins || []).map(function (g) { return g.no; }) });
-    var vr = function (k) { var v = S.verify[k]; return v && v.status === 'verified' ? ' ' + pill('verified') : ''; };
+    var E = S.entity, cc = V.crossChecks({ pan: E.pan, iec: E.iec, gstins: (S.ids.gstins || []).map(function (g) { return g.no; }) });
+    var vr = function (k) { var v = S.verify[k]; return v && v.status === 'call' ? ' <span class="pill info">YAM will call to confirm</span>' : v && /^(verified|pending)$/.test(v.status) ? ' ' + pill(v.status) : ''; };
     var X = esc;
-    var rows = [['Company', X(bizName()) + '<br>' + X(C().label || '')], ['YAM office', X(office().label)], ['Work', { import: 'Imports', export: 'Exports', both: 'Imports and exports' }[S.role]], ['Signs the papers', signers().map(function (p) { return X(p.name) + ', ' + X(roleOf(p)); }).join('<br>')]].concat(S.signer === 'out' ? [[isCo() ? 'Certifies the board resolution' : 'Signs the authority letter', leads().map(function (p) { return X(p.name) + ', ' + X(roleOf(p)); }).join('<br>')]] : [], single() ? [[S.constitution === 'proprietorship' ? 'Proprietor' : 'Name', X(E.legalName)]] : [], C().reg ? [[C().reg.split(' (')[0], X(E.regNo || '-') + vr('cin')]] : [], [['PAN', X(E.pan) + vr('pan')], ['IEC', X(E.iec) + vr('iec')], ['GSTIN', S.ids.gstRegistered === 'yes' ? S.ids.gstins.map(function (g, i) { return X(g.no) + vr('gst' + i); }).join('<br>') : 'Not registered'], ['Address', X(addrLine()) + '<br>' + ({ owned: 'Owned', rented: 'Rented or leased' }[S.addr.premises] || '')], ['Contact', X(S.contact.name) + '<br>' + X(S.contact.email) + vr('email') + '<br>' + X(S.contact.mobile) + vr('mobile')], ['Bank', X(S.bank.name) + vr('bank')], ['Files', allSlots().reduce(function (n, s) { return n + fileCount(s.id); }, 0) + ' files, ' + V.humanSize(totalBytes())]]);
+    var rows = [['Company', X(bizName()) + '<br>' + X(C().label || '')], ['YAM office', X(office().label)], ['Work', { import: 'Imports', export: 'Exports', both: 'Imports and exports' }[S.role]], ['Signs the papers', signers().map(function (p) { return X(p.name) + ', ' + X(roleOf(p)); }).join('<br>')]].concat(S.signer === 'out' ? [[isCo() ? 'Certifies the board resolution' : 'Signs the authority letter', leads().map(function (p) { return X(p.name) + ', ' + X(roleOf(p)); }).join('<br>')]] : [], single() ? [['Proprietor', X(E.legalName)]] : [[Cap(word()) + 's', S.people.map(function (p, i) { return isOut(p) ? '' : X(p.name) + vr('pv' + i); }).filter(Boolean).join('<br>')]], C().reg ? [[C().reg.split(' (')[0], X(E.regNo || '-') + vr('cin')]] : [], [['PAN', X(E.pan) + vr('pan')], ['GSTIN', S.ids.gstins.map(function (g, i) { return X(g.no) + vr('gst' + i); }).join('<br>')], ['IEC', X(E.iec || 'Not given')], ['Address', X(addrLine()) + '<br>' + ({ owned: 'Owned', rented: 'Rented or leased' }[S.addr.premises] || '')], ['Contact', X(S.contact.name) + '<br>' + X(S.contact.email) + vr('email') + '<br>' + X(S.contact.mobile) + vr('mobile')], ['Bank', X(S.bank.name) + vr('bank')], ['Files', allSlots().reduce(function (n, s) { return n + fileCount(s.id); }, 0) + ' files, ' + V.humanSize(totalBytes())]]);
     var h = '<h1>Check and send</h1><p class="lead">Look over your answers before you send them to YAM Logistics.</p><table class="sum q"><tbody>' + rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</tbody></table>';
     cc.forEach(function (x) { h += '<div class="note' + (x.level === 'error' ? ' red' : '') + '">' + esc(x.msg) + '</div>'; });
-    var mp = missingDocs(paperSlots()), mf = missingDocs(photoSlots()), md = missingDocs(docSlots());
-    if (miss.length) h += '<div class="need q"><h3>Still to add</h3><ul>' + mp.map(function (x) { return '<li><button type="button" class="link" data-go="papers">' + esc(x.label) + ', signed</button></li>'; }).join('') + (mf.length ? '<li><button type="button" class="link" data-go="photo">Office photo</button></li>' : '') + (md.length ? '<li><button type="button" class="link" data-go="docs">' + md.length + ' other document' + (md.length === 1 ? '' : 's') + '</button></li>' : '') + '</ul></div>';
+    var left = problems();
+    if (left.length) h += '<div class="need q"><h3>Still to complete</h3><ul>' + left.map(function (x) { return '<li><button type="button" class="link" data-go="' + x.id + '">' + esc(x.name) + '</button><br>' + x.msg.map(esc).join('<br>') + '</li>'; }).join('') + '</ul></div>';
     h += '<div class="need q"><h3>After you press Send</h3><p>You get one PDF with your filled form and every document in it. Print it, have each page signed by the person named on it, and courier it to our ' + esc(office().short) + ' office.</p></div>';
     h += '<div class="form">' +
       '<label class="chk"><input type="checkbox" data-bind-chk="consent.true"' + (S.consent.true ? ' checked' : '') + '><span>I confirm the information and documents are true and correct, and I am authorised to share them for this business.</span></label>' +
@@ -488,68 +461,73 @@
       (SERVER.turnstile ? '<div id="ts" style="margin-top:10px"></div>' : '') + '</div><div id="subinfo"></div>';
     return h;
   }
-  function cReview() { var e = {}; if (!S.consent.true || !S.consent.verify || !S.consent.appoint || (CFG.company.termsUrl && !S.consent.terms)) e.consent = 'Please tick all the confirmations.'; if (missingDocs().length) e.docs = 'Some papers are still to be added. See the list above.'; return e; }
+  /* every page is checked again before sending: files are lost when the page is closed, and an answer changed later can ask for more papers */
+  function problems() { return pages().filter(function (p) { return p.id !== 'review'; }).map(function (p) { var e = p.id === 'photo' || /^(signer|yam)$/.test(p.id) ? p.check(true) : p.check(); return { id: p.id, name: p.name, msg: Object.keys(e).map(function (k) { return e[k]; }) }; }).filter(function (x) { return x.msg.length; }); }
+  function cReview() { var e = {}; if (problems().length) e.left = 'Some answers or papers are still missing. See the list above.'; if (totalBytes() > CFG.limits.totalMB * 1048576) e.size = 'All files together are over ' + CFG.limits.totalMB + ' MB. Please upload smaller copies.'; if (!S.consent.true || !S.consent.verify || !S.consent.appoint || (CFG.company.termsUrl && !S.consent.terms)) e.consent = 'Please tick all the confirmations.'; return e; }
 
   /* ---------------- render / nav ---------------- */
   function route(now) { $('#route').innerHTML = STAGES.map(function (n, i) { return '<li class="' + (i < now ? 'done' : i === now ? 'now' : '') + '"' + (i === now ? ' aria-current="step"' : '') + '>' + n + '</li>'; }).join(''); }
   function render(keepScroll) {
-    var st = STEPS[S.step];
-    var end = S.step === STEPS.length - 1, same = STEPS.filter(function (x) { return x.stage === st.stage; });
+    syncPeople();
+    var a = pages(), n = here(a), st = a[n], end = n === a.length - 1, same = a.filter(function (x) { return x.stage === st.stage; }); S.at = st.id;
     RULES = {}; route(st.stage);
-    app.innerHTML = '<div class="wrap"><p class="sub">' + STAGES[st.stage] + ', ' + (same.indexOf(st) + 1) + ' of ' + same.length + '</p>' + st.render() + '<div id="errbox" role="alert"></div></div>';
-    $('#navbar').hidden = false; $('#back').hidden = !S.step;
+    app.innerHTML = '<div class="wrap"><p class="sub">' + STAGES[st.stage] + (same.length > 1 ? ', ' + (same.indexOf(st) + 1) + ' of ' + same.length : '') + '</p>' + st.render() + '<div id="errbox" role="alert"></div></div>';
+    $('#navbar').hidden = false; $('#back').hidden = !n;
     $('#next').disabled = false; $('#next').textContent = end ? 'Send to YAM' : 'Continue';
     $('#navnote').textContent = 'Ref ' + S.ref;
-    Object.keys(RULES).forEach(showHint);
-    Object.keys(UI.errors).forEach(function (p) { showHint(p); });
+    Object.keys(RULES).forEach(showHint); Object.keys(UI.errors).forEach(showHint);
     if (!keepScroll) window.scrollTo(0, 0);
-    if (S.step === STEPS.length - 1 && SERVER.turnstile && window.turnstile) try { window.turnstile.render('#ts', { sitekey: SERVER.turnstile, callback: function (t) { UI.ts = t; } }); } catch (e) { }
+    if (end && SERVER.turnstile && window.turnstile) try { window.turnstile.render('#ts', { sitekey: SERVER.turnstile, callback: function (t) { UI.ts = t; } }); } catch (e) { }
   }
+  function again() { var y = window.scrollY; render(true); window.scrollTo(0, y); }
   function showErrors(e) {
-    UI.errors = e; var ks = Object.keys(e);
+    UI.errors = e; var ks = Object.keys(e); if (ks.some(function (k) { return /^file\./.test(k); })) { if (ks.some(function (k) { return /^entity\.udyam$/.test(k); })) UI.open.more = 1; render(true); }
     ks.forEach(showHint);
     var box = $('#errbox'); if (!box) return;
-    if (ks.length) { box.innerHTML = '<div class="note red"><b>Please fix this to continue:</b><br>' + ks.slice(0, 6).map(function (k) { return esc(e[k]); }).join('<br>') + '</div>'; var first = document.querySelector('[data-bind="' + ks[0] + '"]') || document.querySelector('[data-hint="' + ks[0] + '"]'); if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'center' }); else box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else box.innerHTML = '';
+    if (ks.length) { box.innerHTML = '<div class="note red"><b>Please fix this to continue:</b><br>' + ks.slice(0, 6).map(function (k) { return esc(e[k]); }).join('<br>') + '</div>'; var first = document.querySelector('[data-bind="' + ks[0] + '"]') || document.querySelector('[data-hint="' + ks[0] + '"]') || document.querySelector('[data-slot="' + ks[0].replace(/^file\./, '') + '"]'); if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'center' }); else box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else box.innerHTML = '';
   }
   function go(d) {
-    if (d > 0) { var e = STEPS[S.step].check(); if (Object.keys(e).length) { showErrors(e); return; } if (S.step === STEPS.length - 1) { submit(); return; } }
-    UI.errors = {}; S.step = Math.max(0, Math.min(STEPS.length - 1, S.step + d)); save(); render();
+    var a = pages(), n = here(a);
+    if (d > 0) { var e = a[n].check(); if (Object.keys(e).length) { showErrors(e); return; } if (n === a.length - 1) { submit(); return; } }
+    UI.errors = {}; syncPeople(); a = pages(); // the number of people may just have changed
+    S.at = d > 0 && UI.ret ? 'review' : a[Math.max(0, Math.min(a.length - 1, n + d))].id; UI.ret = false; save(); render();
   }
 
   /* ---------------- events ---------------- */
   app.addEventListener('input', function (e) {
     var t = e.target, p = t.getAttribute('data-bind');
-    if (p) { var v = t.value; if (t.hasAttribute('data-up')) { var s = t.selectionStart; v = v.toUpperCase(); t.value = v; try { t.setSelectionRange(s, s); } catch (x) { } } set(p, v); delete UI.errors[p]; if (/^contact\.(email|mobile)$/.test(p)) { var ch = p.split('.')[1]; var vv = S.verify[ch]; if (vv && vv.to !== v) { delete S.verify[ch]; var o = $('#otp-' + ch); if (o) o.innerHTML = otpBlock(ch); } } var mp = /^people\.(\d+)\.(pan|name)$/.exec(p); if (mp && S.verify['pv' + mp[1]]) { delete S.verify['pv' + mp[1]]; }
-      if (/^(entity\.(pan|iec|regNo)|ids\.gstins\.\d+\.no|bank\.(acct|ifsc|holder))/.test(p)) { /* number changed: older online check no longer applies */ var mk = /gstins\.(\d+)/.exec(p); var vk = mk ? 'gst' + mk[1] : /entity\.pan/.test(p) ? 'pan' : /entity\.iec/.test(p) ? 'iec' : /entity\.regNo/.test(p) ? 'cin' : /bank/.test(p) ? 'bank' : ''; if (vk && S.verify[vk]) { delete S.verify[vk]; } } showHint(p); }
+    if (p) { var v = t.value; if (t.hasAttribute('data-up')) { var s = t.selectionStart; v = v.toUpperCase(); t.value = v; try { t.setSelectionRange(s, s); } catch (x) { } } set(p, v); delete UI.errors[p]; if (p === 'entity.legalName') Object.keys(S.verify).forEach(function (k) { if (/^(pan|cin|gst\d+)$/.test(k)) delete S.verify[k]; }); /* the checks compare the name */ if (/^contact\.(email|mobile)$/.test(p)) { var ch = p.split('.')[1]; var vv = S.verify[ch]; if (UI['otp' + ch] || (vv && vv.to !== v)) { delete S.verify[ch]; UI['otp' + ch] = null; save(); otpShow(ch); } } var mp = /^people\.(\d+)\.(pan|name)$/.exec(p); var stale = false; if (mp && S.verify['pv' + mp[1]]) { delete S.verify['pv' + mp[1]]; stale = true; }
+      if (/^(entity\.(pan|iec|regNo)|ids\.gstins\.\d+\.no|bank\.(acct|ifsc|holder))/.test(p)) { /* number changed: older online check no longer applies */ var mk = /gstins\.(\d+)/.exec(p); var vk = mk ? 'gst' + mk[1] : /entity\.pan/.test(p) ? 'pan' : /entity\.iec/.test(p) ? 'iec' : /entity\.regNo/.test(p) ? 'cin' : /bank/.test(p) ? 'bank' : ''; if (vk && S.verify[vk]) { delete S.verify[vk]; stale = true; } } if (stale) { save(); var ss = t.selectionStart; again(); var f = document.getElementById(t.id); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(ss, ss); } catch (x) { } } } else showHint(p); }
   });
   app.addEventListener('change', function (e) {
     var t = e.target, p = t.getAttribute('data-bind'), c = t.getAttribute('data-bind-chk'), u = t.getAttribute('data-up-slot');
     if (c) { set(c, t.checked); return; }
     if (u && t.files) { addFiles(u, t.files); t.value = ''; return; }
-    if (t.hasAttribute('data-type')) { if (t.value !== S.constitution) { S.people = []; S.verify = {}; S.signer = ''; S.photoWho = ''; FILES = {}; } set('constitution', t.value); S.constitutionLabel = C().label; syncPeople(); save(); UI.errors = {}; render(true); $('#type').focus(); return; }
-    if (p && t.tagName === 'SELECT') { set(p, t.value); if (/people\.\d+\.role$/.test(p) || /addr\.premises$/.test(p)) render(true); }
+    if (t.hasAttribute('data-count')) { S.count = t.value; UI.errors = {}; syncPeople(); save(); render(true); $('#cnt').focus(); return; }
+    if (t.hasAttribute('data-sign')) { S.sign = t.value; S.photoWho = ''; delete FILES.sl_auth; delete FILES.sl_authority; UI.errors = {}; syncPeople(); save(); again(); $('#sgn').focus(); return; } // the letters are made out to this person
+    if (t.hasAttribute('data-giver')) { S.giver = t.value; delete FILES.sl_authority; syncPeople(); save(); again(); return; }
+    if (p && t.tagName === 'SELECT') { set(p, t.value); delete UI.errors[p]; showHint(p); }
   });
   app.addEventListener('click', function (e) {
     var t = e.target.closest('[data-pick],[data-chip],[data-act],[data-verify],[data-view],[data-dl],[data-go]'); if (!t) return;
     if (t.dataset.pick) {
       var k = t.dataset.pick, was = get(k); set(k, t.dataset.val); delete UI.errors[k];
-      if (was !== t.dataset.val) { if (k === 'office') delete FILES.sl_auth; if (k === 'signer') { delete FILES.sl_auth; delete FILES.sl_authority; S.photoWho = ''; syncPeople(); save(); } } // the letters are made out to this office and signer
-      render(true); var again = document.querySelector('[data-pick="' + k + '"][data-val="' + t.dataset.val + '"]'); if (again) again.focus({ preventScroll: true }); return;
+      if (was !== t.dataset.val) { if (k === 'office') { delete FILES.sl_auth; delete FILES.sl_authority; } if (k === 'constitution') { S.people = []; S.verify = {}; S.count = S.sign = S.photoWho = ''; S.giver = '0'; FILES = {}; S.entity = {}; S.ids.gstins = [{ no: '' }]; S.constitutionLabel = C().label; UI.errors = {}; } syncPeople(); save(); } // the letters are made out to this office and signer
+      again(); var el = document.querySelector('[data-pick="' + k + '"][data-val="' + t.dataset.val + '"]'); if (el) el.focus({ preventScroll: true }); return;
     }
     if (t.dataset.view) return viewLetter(t.dataset.view);
     if (t.dataset.dl) return save_letter(t.dataset.id, t.dataset.dl, $('#say'));
-    if (t.dataset.go) { UI.errors = {}; S.step = stepNo(t.dataset.go); save(); render(); return; }
-    if (t.dataset.chip) { var p = t.dataset.chip, v = t.dataset.val; if (t.dataset.multi === '1') { var a = (get(p) || []).slice(), i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); set(p, a); t.classList.toggle('sel'); } else { set(p, v); if (t.dataset.rerender) render(true); else { Array.prototype.forEach.call(t.parentNode.children, function (c) { c.classList.remove('sel'); }); t.classList.add('sel'); } } delete UI.errors[p]; return; }
+    if (t.dataset.go) { UI.errors = {}; UI.ret = true; S.at = t.dataset.go; save(); render(); return; }
+    if (t.dataset.chip) { var p = t.dataset.chip, v = t.dataset.val; if (t.dataset.multi === '1') { var a = (get(p) || []).slice(), i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); set(p, a); t.classList.toggle('sel'); } else { set(p, v); if (t.dataset.rerender) again(); else { Array.prototype.forEach.call(t.parentNode.children, function (c) { c.classList.remove('sel'); }); t.classList.add('sel'); } } delete UI.errors[p]; return; }
     if (t.dataset.verify) { return runVerify(t.dataset.verify, t.dataset.vtype); }
     var act = t.dataset.act, i2 = +t.dataset.i;
-    if (act === 'gst-add') { S.ids.gstins.push({ no: '' }); save(); render(true); }
-    else if (act === 'gst-del') { S.ids.gstins.splice(i2, 1); FILES = shift(FILES, /^(gst_)(\d+)$/, i2); S.verify = shift(S.verify, /^(gst)(\d+)$/, i2); save(); render(true); }
-    else if (act === 'p-add') { S.people.push(newPerson()); save(); render(true); }
-    else if (act === 'p-del') { dropPerson(i2); save(); render(true); }
-    else if (act === 'rm') { var a2 = FILES[t.dataset.s]; a2.splice(+t.dataset.k, 1); render(true); }
+    if (act === 'gst-add') { S.ids.gstins.push({ no: '' }); save(); again(); }
+    else if (act === 'gst-del') { S.ids.gstins.splice(i2, 1); FILES = shift(FILES, /^(gst_)(\d+)$/, i2, -1); UI.errors = {}; S.verify = shift(S.verify, /^(gst)(\d+)$/, i2, -1); save(); again(); }
+    else if (act === 'rm') { var a2 = FILES[t.dataset.s]; a2.splice(+t.dataset.k, 1); again(); }
     else if (act === 'mask') maskTool(t.dataset.s, +t.dataset.k);
-    else if (act === 'otp-send') sendOtp(t.dataset.ch, t.dataset.chan);
-    else if (act === 'otp-check') checkOtp(t.dataset.ch, t.dataset.chan);
+    else if (act === 'otp-send') sendOtp(t.dataset.ch);
+    else if (act === 'otp-check') checkOtp(t.dataset.ch);
+    else if (act === 'otp-skip') skipOtp(t.dataset.ch);
     else if (act === 'digilocker') digilocker(i2);
   });
   app.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('chip')) { e.preventDefault(); e.target.click(); } });
@@ -567,57 +545,67 @@
     if (type === 'cin') body.cin = E.regNo;
     if (type === 'gstin') body.gstin = S.ids.gstins[+key.replace('gst', '')].no;
     if (type === 'bank') body.account = S.bank.acct, body.ifsc = S.bank.ifsc, body.name = S.bank.holder;
-    UI.busy = key; render(true);
+    UI.busy = key; again();
     api('/verify', body).then(function (r) {
       UI.busy = '';
-      var d = (r && r.data) || {}, st = r && r.status === 'verified' ? 'verified' : 'failed', detail = '';
+      var d = (r && r.data) || {}, st = r && r.status === 'verified' ? 'verified' : r && r.pending ? 'pending' : 'failed', detail = '';
       if (r && r.ok === false && r.error) detail = r.error === 'offline' ? 'Could not reach the verification service. Try again.' : (r.message || 'Not available right now.');
       if (r && r.status === 'verified') {
         detail = d.registeredName ? 'Registered name: ' + d.registeredName : '';
         if (d.registeredName && nm && V.nameMatch(d.registeredName, nm) < 0.6 && type !== 'bank') { st = 'failed'; detail = 'Government record shows "' + d.registeredName + '", which does not match the name you entered.'; }
         if (type === 'bank' && d.nameAtBank && S.bank.holder && V.nameMatch(d.nameAtBank, S.bank.holder) < 0.6) { st = 'failed'; detail = 'Bank shows "' + d.nameAtBank + '", which does not match.'; }
       } else if (r && r.status === 'failed') detail = r.message || 'The record was not found or did not match.';
-      S.verify[key] = { status: st, detail: detail, proof: r && r.proof, at: Date.now() }; save(); render(true);
+      S.verify[key] = { status: st, detail: detail, proof: r && (r.proof || r.pending), at: Date.now() }; UI.errors = {}; save(); again();
     });
   }
-  function sendOtp(ch, chan) {
-    var to = ch === 'email' ? S.contact.email : S.contact.mobile;
-    if (ch === 'email' ? !V.isEmail(to) : !(V.isMobileIN(to) || V.isPhoneIntl(to))) { showErrors((function () { var o = {}; o['contact.' + ch] = 'Enter it first'; return o; })()); return; }
-    if (ch === 'mobile') to = V.isMobileIN(to) ? V.normMobileIN(to) : to;
-    UI.busy = 'otp' + ch; render(true);
-    api('/otp/send', { channel: chan, to: to, ref: S.ref, ts: UI.ts }).then(function (r) {
-      UI.busy = ''; if (r && r.ok) { UI.otp = ch; UI['tok' + ch] = r.token; } else alert((r && r.message) || 'Could not send the code right now. You can continue; we will verify this by call.');
-      render(true);
+  function sendOtp(ch) {
+    var to = S.contact[ch], k = 'otp' + ch;
+    if (ch === 'email' ? !V.isEmail(to) : !(V.isMobileIN(to) || V.isPhoneIntl(to))) { var o = {}; o['contact.' + ch] = ch === 'email' ? 'Enter a valid email first' : 'Enter a valid mobile number first'; showErrors(o); return; }
+    delete S.verify[ch]; delete UI.errors['contact.' + ch]; showHint('contact.' + ch); UI.busy = k; otpShow(ch);
+    api('/otp/send', { channel: codeBy(ch), to: to, ref: S.ref, ts: UI.ts }).then(function (r) {
+      UI.busy = ''; if (S.contact[ch] !== to) { UI[k] = null; otpShow(ch); return; } // changed while sending
+      var u = UI[k] = r && r.ok ? { token: r.token, id: r.id } : { fail: true, err: (r && r.message) || 'We could not send the code. Check your internet and try again.' };
+      otpShow(ch, !u.fail); if (u.fail) return;
+      setTimeout(function () { if (UI[k] === u) { u.late = true; otpShow(ch); } }, CFG.codeWait || 60000);
+      if (!u.id) return;
+      var n = 0, t = setInterval(function () { // WhatsApp tells us within seconds when a number cannot get the message
+        if (UI[k] !== u || ++n > 15) { clearInterval(t); return; }
+        api('/otp/state', { id: u.id }).then(function (s) { if (UI[k] !== u || !s || !/^(failed|delivered)$/.test(s.state)) return; clearInterval(t); if (s.state === 'failed') { u.fail = true; u.err = 'WhatsApp could not deliver the code to this number. Check that it is right and has WhatsApp.'; otpShow(ch); } });
+      }, 3000);
     });
   }
-  function checkOtp(ch, chan) {
-    var inp = document.querySelector('[data-otpcode="' + ch + '"]'), code = inp ? inp.value.trim() : '', to = ch === 'email' ? S.contact.email : S.contact.mobile;
-    if (ch === 'mobile') to = V.isMobileIN(to) ? V.normMobileIN(to) : to;
-    api('/otp/verify', { channel: chan, to: to, code: code, token: UI['tok' + ch] }).then(function (r) {
-      if (r && r.ok) { S.verify[ch] = { status: 'verified', to: ch === 'mobile' ? S.contact.mobile : S.contact.email, proof: r.proof, at: Date.now() }; UI.otp = ''; delete UI.errors['contact.' + ch]; save(); render(true); }
-      else alert((r && r.message) || 'That code did not match. Check and try again.');
+  function checkOtp(ch) {
+    var k = 'otp' + ch, u = UI[k], i = document.querySelector('[data-otpcode="' + ch + '"]'), to = S.contact[ch]; if (!u || !i) return;
+    u.code = i.value.replace(/\D/g, ''); i.value = u.code; if (u.code.length !== 6) { u.err = 'Enter all 6 digits.'; otpShow(ch, true); return; }
+    u.err = ''; UI.busy = k; otpShow(ch);
+    api('/otp/verify', { channel: codeBy(ch), to: to, code: u.code, token: u.token }).then(function (r) {
+      UI.busy = ''; if (UI[k] !== u) return;
+      if (r && r.ok) { S.verify[ch] = { status: 'verified', to: to, proof: r.proof, at: Date.now() }; UI[k] = null; delete UI.errors['contact.' + ch]; save(); showHint('contact.' + ch); otpShow(ch); }
+      else { u.err = (r && r.message) || 'That code did not match. Try again.'; otpShow(ch, true); }
     });
   }
+  function skipOtp(ch) { UI['otp' + ch] = null; S.verify[ch] = { status: 'call', to: S.contact[ch], at: Date.now() }; delete UI.errors['contact.' + ch]; save(); showHint('contact.' + ch); otpShow(ch); }
   function digilocker(i) {
     api('/aadhaar/start', { ref: S.ref, idx: i }).then(function (r) {
       if (!r || !r.ok || !r.url) { alert((r && r.message) || 'DigiLocker is not available right now. Upload a masked copy instead.'); return; }
       var w = window.open(r.url, 'digilocker', 'width=480,height=720'); var n = 0;
-      var t = setInterval(function () { n++; api('/aadhaar/status?ref=' + encodeURIComponent(S.ref) + '&idx=' + i).then(function (s) { if (s && s.status === 'verified') { clearInterval(t); S.verify['aad' + i] = { status: 'verified', detail: s.maskedName ? 'Aadhaar holder: ' + s.maskedName : '', proof: s.proof }; try { w.close(); } catch (e) { } save(); render(true); } }); if (n > 100) clearInterval(t); }, 3000);
+      var t = setInterval(function () { n++; api('/aadhaar/status?ref=' + encodeURIComponent(S.ref) + '&idx=' + i).then(function (s) { if (s && s.status === 'verified') { clearInterval(t); S.verify['aad' + i] = { status: 'verified', detail: s.maskedName ? 'Aadhaar holder: ' + s.maskedName : '', proof: s.proof }; try { w.close(); } catch (e) { } save(); again(); } }); if (n > 100) clearInterval(t); }, 3000);
     });
   }
 
   /* ---------------- submit ---------------- */
   var LAST = { pack: null };
+  var dmy = function (d) { return String(d || '').split('-').map(Number).reverse().join('/'); };
   function packData() {
     var E = S.entity, B = S.bank, T = S.trade, K = S.contact, yes = function (a) { return a.filter(function (x) { return x[1]; }); };
     return {
       name: bizName(), ref: S.ref, office: office(), signers: signers().map(asSigner), originals: paperSlots().map(function (p) { return p.label; }),
       form: [
-        ['Business', yes([['Name', bizName()], ['Trade name', E.tradeName !== bizName() && E.tradeName], ['Type', C().label], [S.constitution === 'proprietorship' ? 'Proprietor' : '', single() && bizName() !== E.legalName && E.legalName], [(C().reg || '').split(' (')[0], E.regNo], ['PAN', E.pan], ['IEC', E.iec], ['GSTIN', S.ids.gstRegistered === 'yes' ? S.ids.gstins.map(function (g) { return g.no; }).filter(Boolean).join(', ') : 'Not registered'], ['Udyam', E.udyam], ['AD code', E.adCode], ['Nature of business', E.nature], ['Yearly turnover', E.turnover], ['Address', addrLine()], ['Premises', { owned: 'Owned', rented: 'Rented or leased' }[S.addr.premises]], ['Other branches or godowns', (S.addr.branches || '').replace(/\n+/g, '; ')], ['YAM office', office().label], ['Work', { import: 'Imports', export: 'Exports', both: 'Imports and exports' }[S.role]]])],
-        ['Signs the papers', signers().map(function (p) { return [p.name, roleOf(p) + ', PAN ' + p.pan]; })],
-        [C().people || 'People', S.people.filter(function (p) { return !isOut(p); }).map(function (p) { return [p.name, p.role + ', PAN ' + p.pan + (C().din && p.din ? ', ' + C().din + ' ' + p.din : '')]; })],
-        ['Trade', yes([['Products or HS codes', (T.hs || '').replace(/\n+/g, '; ')], ['Countries', (T.countries || '').replace(/\n+/g, '; ')], ['Export under GST', isExp() ? { lut: 'Under LUT', refund: 'IGST paid, refund claimed', both: 'LUT and IGST refund' }[T.exportGst] : ''], ['Ports', (T.ports || []).join(', ')], ['Shipments a month', T.volume]])],
-        ['Contact', yes([['Name', K.name + ', ' + K.designation], ['Email', K.email], ['Mobile', K.mobile], ['Accounts email', K.accountsEmail]])],
+        ['Business', yes([['Name', bizName()], ['Type', C().label], [S.constitution === 'proprietorship' ? 'Proprietor' : '', single() && E.legalName], [(C().reg || '').split(' (')[0], E.regNo], ['PAN', E.pan], ['IEC', E.iec || 'Not given yet. YAM needs it before the first shipment'], ['GSTIN', S.gstins.join(', ')], ['MSME (Udyam)', E.udyam], ['Nature of business', E.nature], ['Yearly turnover', E.turnover], ['Address', addrLine()], ['Premises', { owned: 'Owned', rented: 'Rented or leased' }[S.addr.premises]], ['Other branches or godowns', (S.addr.branches || '').replace(/\n+/g, '; ')], ['YAM office', office().label], ['Work', { import: 'Imports', export: 'Exports', both: 'Imports and exports' }[S.role]]])],
+        ['Signs the papers', signers().map(function (p) { return [p.name, roleOf(p) + ', PAN ' + p.pan + ', born ' + dmy(p.dob)]; })],
+        [C().people || 'People', S.people.filter(function (p) { return !isOut(p); }).map(function (p) { return [p.name, p.role + ', PAN ' + p.pan + ', born ' + dmy(p.dob) + (C().din && p.din ? ', ' + C().din + ' ' + p.din : '')]; })],
+        ['Trade', yes([['Products or HS codes', (T.hs || '').replace(/\n+/g, '; ')], ['Countries', (T.countries || '').replace(/\n+/g, '; ')], ['Ports', (T.ports || []).join(', ')], ['Shipments a month', T.volume]])],
+        ['Contact', yes([['Name', K.name + ', ' + K.designation], ['Email', K.email], ['Mobile', K.mobile + ((S.verify.mobile || {}).status === 'call' ? ' (not verified by code, YAM will call)' : '')], ['Accounts email', K.accountsEmail]])],
         ['Bank', yes([['Account holder', B.holder], ['Bank and branch', [B.name, B.branch].filter(Boolean).join(', ')], ['Account number', B.acct], ['IFSC', B.ifsc]])]
       ],
       items: allSlots().filter(function (s) { return fileCount(s.id); }).map(function (s) { return { label: s.label, by: s.person == null ? null : asSigner(S.people[s.person]), files: FILES[s.id].map(function (f) { return f.view ? { name: f.name, type: 'image/jpeg', bytes: f.view } : f; }) }; })
@@ -633,7 +621,7 @@
       var pack = await YP.build(packData(), window.PDFLib);
       LAST.pack = pack;
       var fd = new FormData();
-      var data = JSON.parse(JSON.stringify(S)); delete data.step; data.submittedAt = new Date().toISOString(); data.files = files.map(function (f, i) { return { i: i, slotId: f.slotId, slot: f.slotLabel, name: f.name, type: f.type, size: f.bytes.length }; });
+      var data = JSON.parse(JSON.stringify(S)); data.submittedAt = new Date().toISOString(); data.files = files.map(function (f, i) { return { i: i, slotId: f.slotId, slot: f.slotLabel, name: f.name, type: f.type, size: f.bytes.length }; });
       data.slotsMissingOptional = allSlots().filter(function (s) { return s.req !== true && !fileCount(s.id); }).map(function (s) { return s.label; });
       fd.append('data', JSON.stringify(data));
       fd.append('pack', new Blob([pack.bytes], { type: 'application/pdf' }), S.ref + '-KYC-pack.pdf');
@@ -647,7 +635,7 @@
         x.onerror = function () { resolve({ ok: false, error: 'offline' }); };
         x.send(fd);
       });
-      if (res && res.ok) { S.submitted = true; S.step = STEPS.length; save(); try { localStorage.removeItem(KEY); } catch (e) { } renderDone(res); }
+      if (res && res.ok) { S.submitted = true; try { localStorage.removeItem(KEY); } catch (e) { } renderDone(res); }
       else { btn.disabled = false; btn.textContent = 'Send to YAM'; info.innerHTML = '<div class="note red"><b>We could not send your submission.</b> ' + esc((res && res.message) || 'Please check your internet and try again.') + '<br><br><button class="btn sm" id="dlfallback">Download the KYC pack PDF</button> and email it with your documents to <a href="mailto:' + esc(CFG.company.email) + '">' + esc(CFG.company.email) + '</a> if this keeps happening.</div>'; $('#dlfallback').onclick = function () { download(pack.bytes, S.ref + '-KYC-pack.pdf'); }; }
     } catch (err) {
       btn.disabled = false; btn.textContent = 'Send to YAM'; info.innerHTML = '<div class="note red">Something went wrong while preparing the pack: ' + esc(err && err.message) + '. One of your files may be damaged or password-protected. Re-upload it as a fresh PDF or photo.</div>';
@@ -667,7 +655,7 @@
       (n ? '<div class="note"><b>' + n + ' file' + (n === 1 ? '' : 's') + ' could not be placed in the PDF</b> (' + p.notEmbedded.map(function (f) { return esc(f.name); }).join(', ') + '). We already have ' + (n === 1 ? 'it' : 'them') + '. Please print ' + (n === 1 ? 'it' : 'them') + ' separately and sign ' + (n === 1 ? 'it' : 'them') + ' too.</div>' : '') +
       '<button type="button" class="btn" id="again">Start another form</button></div>';
     $('#dlpack').onclick = function () { download(p.bytes, S.ref + '-KYC-pack.pdf'); };
-    $('#again').onclick = function () { FILES = {}; S = blank(); UI = { errors: {} }; render(); };
+    $('#again').onclick = function () { FILES = {}; S = blank(); UI = { errors: {}, busy: '', open: {} }; render(); };
   }
 
   /* ---------------- boot ---------------- */
@@ -677,8 +665,9 @@
       KEY = 'yam-kyc-draft-v1-' + m.client.username; window.YAM_CLIENT = m.client; start();
     }).catch(function () { location.href = '/portal/'; });
   })();
+  window.addEventListener('beforeunload', function (e) { if (!S.submitted && allSlots().some(function (s) { return fileCount(s.id); })) { e.preventDefault(); e.returnValue = ''; } }); // uploaded files are not kept
   function start() {
-    load(); if (S.submitted || S.step >= STEPS.length) S = blank();
+    load();
     render();
     api('/config').then(function (r) { if (r && r.ok) { SERVER.loaded = true; SERVER.otp = r.otp || {}; SERVER.verify = r.verify || {}; SERVER.aadhaar = !!r.aadhaar; SERVER.turnstile = r.turnstileSiteKey || ''; if (SERVER.turnstile) { var s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js'; s.async = true; document.head.appendChild(s); } render(true); } });
   }

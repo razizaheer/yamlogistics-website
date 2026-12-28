@@ -15,6 +15,5 @@ window.YAM_CFG = {
   },
   brand: { blue: '#0A6CC2', deep: '#0B2A4A', sun: '#FFC93C' },
   limits: { fileMB: 10, totalMB: 60, maxFilesPerSlot: 6 },
-  partnersWhoSign: 1,                         // partnership and LLP: how many partners must sign the papers (1 or 2)
   ports: ['Delhi Air Cargo (IGI)', 'ICD Tughlakabad (Delhi)', 'ICD Dadri', 'ICD Patparganj', 'Mumbai Air Cargo (Sahar)', 'JNPT / Nhava Sheva', 'Mundra', 'Pipavav', 'Chennai', 'Kolkata', 'Other']
 };
