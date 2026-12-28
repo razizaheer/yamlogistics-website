@@ -3,7 +3,7 @@
  *  POST /api/portal/logout
  *  GET  /api/portal/me
  *  POST /api/portal/change-password  {current, next}
- *  GET  /api/portal/shipments        the client's own shipments and document list
+ *  GET  /api/portal/shipments        the client's own shipments, document list and what they still owe
  *  GET  /api/portal/file/<id>        one of the client's own files (?dl=1 to download)
  *  POST /api/portal/exit-view        ends a staff preview
  *  Admin (header x-admin-key = ADMIN_KEY secret, or the staff session it opens):
@@ -22,6 +22,7 @@
 import * as A from '../../_lib/auth.js';
 import * as D from '../../_lib/docs.js';
 import * as P from '../../_lib/staff-page.js';
+import * as O from '../../_lib/owed.js';
 
 const J = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
 const cookies = (r, ...list) => { list.forEach((c) => r.headers.append('set-cookie', c)); return r; };
@@ -120,7 +121,9 @@ async function papers(env, req, url, path) {
   const v = await D.viewer(env, req); if (!v) return J({ ok: false, error: 'unauthenticated' }, 401);
   if (path === '/shipments') {
     if (!v.acct) return J({ ok: true, shipments: [], documents: [], linked: false });
-    return J({ ok: true, linked: true, ...(await D.listAll(env, v.acct)) });
+    const [all, book] = await Promise.all([D.listAll(env, v.acct), O.ledger(env, v.acct)]);
+    // newest bills missing: no total is better than one that is too low
+    return J({ ok: true, linked: true, ...all, owed: all.partial ? null : O.owed(book, all.shipments, all.documents) });
   }
   if (!v.acct) return J({ ok: false, error: 'not_found', message: 'This document is not available.' }, 404);
   if (await A.limited(env.DB, 'dl:' + v.key, 1500, 3600)) return J({ ok: false, error: 'rate', message: 'Too many downloads in a short time. Please try again in an hour.' }, 429);
