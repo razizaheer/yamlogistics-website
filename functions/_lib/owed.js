@@ -3,7 +3,6 @@
 // comes from the invoicing system: PortalRead.ledger(client id) on the "INVOICES" service binding.
 // When anything needed is missing the answer is null and the page shows no total at all, never a wrong one.
 const cents = (n) => Math.round(Number(n || 0) * 100);
-const flat = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const uniq = (l) => [...new Set(l.filter(Boolean))];
 const DAY = /^\d{4}-\d\d-\d\d$/;
 // "YAM/1055-1/GST/26-27", "1055-1" and "YAM invoice 1055-1" are the same bill
@@ -54,7 +53,7 @@ export function owed(book, ships, docs, today = indiaToday()) {
     const own = ships.filter((s) => s.id === b.ship || (s.bill && billNo(s.bill) === b.no)).sort((x, y) => (x.date < y.date ? -1 : 1)), s = own[0];
     const row = { no: b.no, date: b.date, cur: b.cur, total: b.total / 100, left: b.left / 100 };
     if (!s) return { ...row, service: service(notes.get(b.no)) };
-    return { ...row, dir: uniq(own.map((x) => x.dir)).sort().join(' & '), mode: s.mode, from: s.from, to: s.to, shipped: s.date, refs: uniq(own.flatMap((x) => x.refs)), waybills: uniq(own.flatMap((x) => (x.awb.length ? x.awb : [x.bl]))), order: /-\d+$/.test(b.no) };
+    return { ...row, dir: uniq(own.flatMap((x) => x.dir.split(' & '))).sort().join(' & '), mode: s.mode, from: s.from, to: s.to, shipped: s.date, refs: uniq(own.flatMap((x) => x.refs)), waybills: uniq(own.flatMap((x) => (x.awb.length ? x.awb : [x.bl]))), order: /-\d+$/.test(b.no) };
   });
   if (opening.left > 0) rows.unshift({ no: '', date: book.opened, cur: base, total: cents(book.opening) / 100, left: opening.left / 100, before: true });
   const totals = {};
