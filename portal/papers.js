@@ -130,7 +130,7 @@ window.YamPapers = function (box, api, esc, onOut) {
   function unpaid() { return count(data.owed.bills.length, 'unpaid bill'); }
   function oweTile() {
     var o = data.owed; if (!o) return '';
-    if (!o.bills.length) return '<div class="owe nil"><span><b>Nothing to pay</b><small>Every bill is paid. Payments counted up to ' + slash(o.upTo) + '.</small></span></div>';
+    if (!o.bills.length) return '<div class="owe nil"><span><b>Nothing to pay</b><small>Every bill is paid. Payments counted up to ' + slash(o.upTo) + '.</small></span>' + (o.ledger ? '<a class="btn ghost" href="#ledger">See Your Ledger</a>' : '') + '</div>';
     return '<a class="owe" href="#bills"><span><small>Total you owe YAM Logistics</small><b>' + esc(sums()) + '</b><small>' + unpaid() + '. Tap to see each one</small></span><span class="go" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6"/></svg></span></a>';
   }
   function billCard(b) {
@@ -148,7 +148,7 @@ window.YamPapers = function (box, api, esc, onOut) {
   }
   function bills() {
     var o = data.owed, oldest = Math.max.apply(null, o.bills.map(function (b) { return age(b.date); }));
-    box.innerHTML = '<p style="margin-top:0"><a href="#">&larr; Home</a></p><div class="osum"><small>Total you owe YAM Logistics</small><b>' + esc(sums()) + '</b><small>' + unpaid() + ', oldest ' + days(oldest).toLowerCase() + '</small><p>Payments we received up to ' + slash(o.upTo) + ' are counted. Paid after that? It comes off here once we match it. If you deduct TDS, your payment will be lower by that much.</p></div>' +
+    box.innerHTML = '<p style="margin-top:0"><a href="#">&larr; Home</a></p><div class="osum"><small>Total you owe YAM Logistics</small><b>' + esc(sums()) + '</b><small>' + unpaid() + ', oldest ' + days(oldest).toLowerCase() + '</small><p>Payments we received up to ' + slash(o.upTo) + ' are counted. Paid after that? It comes off here once we match it. If you deduct TDS, your payment will be lower by that much.</p>' + (o.ledger ? '<a class="btn sun" href="#ledger">See Your Ledger</a>' : '') + '</div>' +
       '<div class="obar"><h2>Unpaid Bills</h2><select id="osort" aria-label="Order of bills">' + [['', 'Oldest first'], ['new', 'Newest first'], ['big', 'Largest first']].map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select></div><div id="olist"></div>' +
       '<p class="oend">Days are counted from the bill date, up to ' + slash(o.today) + '. Bills are payable within 15 days, and yellow means more than 15 days. A payment made without naming a bill is taken off your oldest bill first.</p>';
     var pick = document.getElementById('osort');
@@ -158,18 +158,60 @@ window.YamPapers = function (box, api, esc, onOut) {
     };
     pick.onchange(); window.scrollTo(0, 0);
   }
+  // ---- the client's own ledger: every bill and every payment, with the balance after each ----
+  function bal(n, cur) { return n < 0 ? cash(-n, cur) + ' in advance' : cash(n, cur); }
+  function entry(r) { // what one line is, in words: [title, details, reference]
+    if (r.no) {
+      var v = r.service, ref = v ? '' : r.refs.join(', '), how = v ? v.name + (v.be.length ? ', bill of entry ' + v.be.join(', ') : '') : ([r.dir, r.mode && 'by ' + r.mode.toLowerCase()].filter(Boolean).join(' ') || 'Shipment') + (r.order ? ', delivery order charges' : '');
+      return ['Bill ' + r.no, [how, v ? '' : route(r)].filter(Boolean).join(', '), ref];
+    }
+    return [r.paid ? 'Payment received' : 'TDS you deducted', '', ''];
+  }
+  function closing(l) { return l.closing > 0 ? 'You owe YAM Logistics' : l.closing < 0 ? 'Paid in advance' : 'Nothing to pay'; }
+  function before(l) { return l.opening < 0 ? 'Paid in advance last year' : 'Balance from before'; }
+  function ledgerTable(l) {
+    var c = l.cur, B = 0, P = 0, T = 0; l.rows.forEach(function (r) { B += r.bill || 0; P += r.paid || 0; T += r.tds || 0; });
+    function box1(k, n, cls) { return '<div' + (cls ? ' class="' + cls + '"' : '') + '><small>' + k + '</small><b>' + esc(cash(Math.round(n * 100) / 100, c)) + '</b></div>'; }
+    function tr(cls, d, e, bill, paid, b) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="d">' + slash(d) + '</td><td class="e">' + e + '</td><td class="n amt">' + bill + '</td><td class="n in amt">' + paid + '</td><td class="n bal">' + esc(b) + '</td></tr>'; }
+    return '<div class="lsum">' + (l.opening ? box1(l.opening < 0 ? before(l) : 'Balance from before ' + slash(l.from), Math.abs(l.opening)) : '') + box1('Bills raised', B) + box1('Payments received', P) + (T ? box1('TDS you deducted', T) : '') + box1(l.closing < 0 ? 'Paid in advance' : 'You owe now', Math.abs(l.closing), 'due') + '</div>' +
+      '<div class="led"><table><thead><tr><th>Date</th><th>Entry</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>' +
+      (l.opening ? tr('', l.from, '<b>' + before(l) + '</b><small>Brought forward from last year</small>', '', '', bal(l.opening, c)) : '') +
+      l.rows.map(function (r) {
+        var e = entry(r);
+        return r.no ? tr('', r.date, '<b>' + esc(e[0]) + '</b><small>' + esc(e[1]) + '</small>' + (e[2] ? '<small>Your reference: ' + esc(e[2]) + '</small>' : ''), esc(cash(r.bill, c)), '', bal(r.balance, c))
+          : tr('pay', r.date, '<b>' + e[0] + '</b>' + (r.paid && r.tds ? '<small>' + esc(cash(r.paid, c)) + ' paid, plus ' + esc(cash(r.tds, c)) + ' TDS you deducted</small>' : ''), '', esc(cash(Math.round((r.paid + r.tds) * 100) / 100, c)), bal(r.balance, c));
+      }).join('') + tr('end', data.owed.today, '<b>' + closing(l) + '</b>', '', '', cash(Math.abs(l.closing), c)) + '</tbody></table></div>';
+  }
+  function ledger() {
+    var o = data.owed;
+    box.innerHTML = '<p style="margin-top:0">' + (o.bills.length ? '<a href="#bills">&larr; Total Owed</a>' : '<a href="#">&larr; Home</a>') + '</p><div class="lhead"><div><h2>Your Ledger</h2><p>' + slash(o.ledger[0].from) + ' to ' + slash(o.today) + '. Payments counted up to ' + slash(o.upTo) + '.</p></div><button class="btn ghost" id="lcsv">Download For Excel</button></div>' +
+      o.ledger.map(function (l) { return (o.ledger.length > 1 ? '<h3>Bills In ' + esc(l.cur) + '</h3>' : '') + ledgerTable(l); }).join('');
+    document.getElementById('lcsv').onclick = function () {
+      var rows = [['Date', 'Entry', 'Details', 'Your Reference', 'Currency', 'Bill', 'Paid', 'TDS Deducted', 'Balance']];
+      o.ledger.forEach(function (l) {
+        if (l.opening) rows.push([slash(l.from), before(l), 'Brought forward from last year', '', l.cur, '', '', '', l.opening]);
+        l.rows.forEach(function (r) { var e = entry(r); rows.push([slash(r.date), e[0], e[1], e[2], l.cur, r.no ? r.bill : '', r.no ? '' : r.paid, r.tds || '', r.balance]); });
+        rows.push([slash(o.today), closing(l), '', '', l.cur, '', '', '', l.closing]);
+      });
+      sheet(rows, 'YAM-ledger.csv');
+    };
+    window.scrollTo(0, 0);
+  }
   function draw() {
-    if (!data) return; var m = /^#s\/([a-z0-9]+)$/.exec(location.hash), owe = location.hash === '#bills' && data.owed && data.owed.bills.length;
-    box.parentNode.classList.toggle('only', !!owe); // the bills page stands alone: no welcome line above it, no account tiles below
-    if (owe) bills(); else if (m) ship(m[1]); else home();
+    if (!data) return; var m = /^#s\/([a-z0-9]+)$/.exec(location.hash), led = location.hash === '#ledger' && data.owed && data.owed.ledger, owe = location.hash === '#bills' && data.owed && data.owed.bills.length;
+    box.parentNode.classList.toggle('only', !!(owe || led)); // these pages stand alone: no welcome line above them, no account tiles below
+    if (led) ledger(); else if (owe) bills(); else if (m) ship(m[1]); else home();
   }
 
   function save(blob, file) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000); }
-  function csv() {
+  function sheet(rows, file) {
     // a leading apostrophe stops a spreadsheet from running text that looks like a formula
-    function c(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
+    function c(v) { if (typeof v === 'number') return String(v); v = String(v == null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
+    save(new Blob(['\ufeff' + rows.map(function (r) { return r.map(c).join(','); }).join('\r\n')], { type: 'text/csv' }), file);
+  }
+  function csv() {
     var rows = [['Date', 'Type', 'Mode', 'Your Reference', 'Shipping Bill / Bill Of Entry', 'Cleared On', 'AWB', 'B/L', 'Containers', 'From', 'To', 'Packages', 'Gross Weight (kg)', 'Goods', 'YAM Invoice']].concat(ships().map(function (s) { return [s.date, s.dir, s.mode, s.refs.join(', '), s.customs.map(function (x) { return x.no; }).join(', '), s.cleared, s.awb.join(', '), s.bl, s.containers.join(', '), s.from, s.to, s.pkgs, s.weight, s.goods, s.bill]; }));
-    save(new Blob(['\ufeff' + rows.map(function (r) { return r.map(c).join(','); }).join('\r\n')], { type: 'text/csv' }), 'YAM-shipments.csv');
+    sheet(rows, 'YAM-shipments.csv');
   }
 
   // A plain (uncompressed) ZIP made in the browser: the files are PDFs, which do not get smaller.

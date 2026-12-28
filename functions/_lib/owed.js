@@ -1,4 +1,4 @@
-// Client portal: what a client still owes, bill by bill.
+// Client portal: what a client still owes, bill by bill, and the client's own ledger.
 // Bills are the client's own YAM invoices already on the portal. The money side (balance brought forward, payments, tax deducted)
 // comes from the invoicing system: PortalRead.ledger(client id) on the "INVOICES" service binding.
 // When anything needed is missing the answer is null and the page shows no total at all, never a wrong one.
@@ -49,14 +49,31 @@ export function owed(book, ships, docs, today = indiaToday()) {
   for (const b of bills) if (pool[b.cur]) pool[b.cur] = take(b, pool[b.cur]);
 
   const notes = new Map((book.notes || []).map((x) => [billNo(x.no), { about: String(x.about || ''), ref: String(x.ref || '') }]));
-  const rows = bills.filter((b) => b.left > 0).map((b) => {
+  const about = (b) => {
     const own = ships.filter((s) => s.id === b.ship || (s.bill && billNo(s.bill) === b.no)).sort((x, y) => (x.date < y.date ? -1 : 1)), s = own[0];
-    const row = { no: b.no, date: b.date, cur: b.cur, total: b.total / 100, left: b.left / 100 };
-    if (!s) return { ...row, service: service(notes.get(b.no)) };
-    return { ...row, dir: uniq(own.flatMap((x) => x.dir.split(' & '))).sort().join(' & '), mode: s.mode, from: s.from, to: s.to, shipped: s.date, refs: uniq(own.flatMap((x) => x.refs)), waybills: uniq(own.flatMap((x) => (x.awb.length ? x.awb : [x.bl]))), order: /-\d+$/.test(b.no) };
-  });
+    if (!s) return { service: service(notes.get(b.no)) };
+    return { dir: uniq(own.flatMap((x) => x.dir.split(' & '))).sort().join(' & '), mode: s.mode, from: s.from, to: s.to, shipped: s.date, refs: uniq(own.flatMap((x) => x.refs)), waybills: uniq(own.flatMap((x) => (x.awb.length ? x.awb : [x.bl]))), order: /-\d+$/.test(b.no) };
+  };
+  const rows = bills.filter((b) => b.left > 0).map((b) => ({ no: b.no, date: b.date, cur: b.cur, total: b.total / 100, left: b.left / 100, ...about(b) }));
   if (opening.left > 0) rows.unshift({ no: '', date: book.opened, cur: base, total: cents(book.opening) / 100, left: opening.left / 100, before: true });
   const totals = {};
   for (const r of rows) totals[r.cur] = (totals[r.cur] || 0) + cents(r.left);
-  return { today, upTo: book.upTo, totals: Object.entries(totals).map(([cur, n]) => ({ cur, total: n / 100 })), bills: rows };
+  return { today, upTo: book.upTo, totals: Object.entries(totals).map(([cur, n]) => ({ cur, total: n / 100 })), bills: rows, ledger: statement(book, base, bills, about, totals) };
+}
+
+// Every bill and every payment, oldest first, with the balance after each one; one ledger for each currency.
+// What staff wrote on a payment never leaves here. A ledger that does not end on the total owed is not sent at all.
+function statement(book, base, bills, about, totals) {
+  const pays = book.payments || []; if (pays.some((p) => !DAY.test(p.date))) return null;
+  const open = cents(book.opening), out = [];
+  for (const cur of uniq([open ? base : '', ...bills.map((b) => b.cur), ...pays.map((p) => p.currency || base)])) {
+    const start = cur === base ? open : 0; let bal = start;
+    const rows = [
+      ...bills.filter((b) => b.cur === cur).map((b) => ({ date: b.date, n: b.total, row: { no: b.no, bill: b.total / 100, ...about(b) } })),
+      ...pays.filter((p) => (p.currency || base) === cur).map((p) => ({ date: p.date, n: -cents(p.amount) - cents(p.tds), row: { paid: cents(p.amount) / 100, tds: cents(p.tds) / 100 } }))
+    ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.n < 0) - (b.n < 0))).map((x) => { bal += x.n; return { date: x.date, ...x.row, balance: bal / 100 }; });
+    if (Math.max(0, bal) !== (totals[cur] || 0)) return null;
+    out.push({ cur, from: book.opened, opening: start / 100, closing: bal / 100, rows });
+  }
+  return out.length ? out : null;
 }
