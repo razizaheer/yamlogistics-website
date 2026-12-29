@@ -51,6 +51,7 @@ def page(path,title,desc,crumbs,body,extra=None,scripts='<script src="/bis-page.
 </div></main>{tl}'''
     os.makedirs(os.path.dirname(R+path) or R,exist_ok=True); open(R+path+'.html','w').write(h); PATHS.append(path)
 PATHS=[]
+DU=lambda x: f' data-until="{x["to"]}"' if x.get('to') else ''
 def cls(p):
     s=p['st']; f=day(p['fr']); u=day(p['un'])
     if s=='rescinded': return 'free','Order withdrawn'
@@ -96,7 +97,7 @@ for oid,ps in PO.items():
     title=f'{nm}: BIS Rules, HSN Codes and Exemptions'; title=title if len(title)<78 else f'{nm[:50].rsplit(" ",1)[0]}: BIS Rules and HSN Codes'
     desc=f'{head} for {nm[0].lower()+nm[1:] if not nm[:2].isupper() else nm}. HSN codes, Indian Standard, dates, exemptions and the gazette order {o["so"]}, checked on {UPD}.'
     ex={s:[x for x in o['ex'] if x['s']==s] for s in('open','note','maker','stock','export','closed')}
-    li=lambda a,no='':'<ul>'+''.join(f'<li{no}><b>{e(KN.get(x["k"],"Relief"))}:</b> {e(x["t"])}{" <small>("+e(x["r"])+")</small>" if x["r"] else ""}</li>' for x in a)+'</ul>'
+    li=lambda a,no='':'<ul>'+''.join(f'<li{no}{DU(x)}><b>{e(KN.get(x["k"],"Relief"))}:</b> {e(x["t"])}{" <small>("+e(x["r"])+")</small>" if x["r"] else ""}</li>' for x in a)+'</ul>'
     b=f'''<section class="hero"><div class="w"><p class="crumb"><a href="/bis-checker">BIS checker</a> · <a href="/bis-hsn-code-list">BIS HSN code list</a></p><h1>{e(nm)}: <span{turn(lead) if not mixed else ''}>{e(head[0].lower()+head[1:]) if not head.startswith('BIS') else e(head)}</span></h1>
 <p class="sub">{e(o['nt'] or lead['nt'])}</p><a class="btn go" href="/bis-checker?{'hsn='+ps[0]['h'][0][0]+'&amp;p='+ps[0]['id'] if one else 'q='+e(sh.replace(' ','%20').replace('&','%26'))}">Check your arrival date</a></div></section>
 <section class="band"><div class="w"><h2>{'The product' if one else f'{len(ps)} products under this order'}</h2><p class="lead">Status on {UPD}. Tap a code to see the full answer for the day your goods land.</p>

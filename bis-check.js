@@ -58,7 +58,8 @@
   function answer(p, A, ld, t, c) {
     var o = O[p.o], v = headline(o, p, verdict(p, A, ld), t), hc = fits(p, c);
     var pick = function (f) { return o.ex.filter(f); };
-    var live = pick(function (e) { return e.s === 'open'; }), mk = pick(function (e) { return e.s === 'maker' || e.s === 'stock' || e.s === 'export'; }), cl = pick(function (e) { return e.s === 'closed'; }), nt = pick(function (e) { return e.s === 'note'; });
+    var past = function (e) { return e.s === 'open' && e.to && day(e.to) < A; }; // relief that ends before the goods land
+    var live = pick(function (e) { return e.s === 'open' && !past(e); }), mk = pick(function (e) { return e.s === 'maker' || e.s === 'stock' || e.s === 'export'; }), cl = pick(function (e) { return e.s === 'closed' || past(e); }), nt = pick(function (e) { return e.s === 'note'; });
     var how = hc ? { o: 'The order itself prints this code for the product.', f: 'An official list from the ministry or DGFT links this code to the product.', y: 'The order prints no code for this product. We matched it by reading the tariff, so check it with your broker.' }[hc[2]] + (hc[1] ? '' : ' The code holds other goods too, so the product decides.') : '';
     var need = v.k === 'need' || v.k === 'from' || v.k === 'court', H = '';
     H += '<article class="ans ' + v.c + '"><h2>' + E(v.h) + '</h2><p class="why">' + E(v.w) + '</p>' +
@@ -72,7 +73,7 @@
       if (nt.length) H += '<div style="margin-top:12px">' + ul(nt, 1) + '</div>';
     }
     if (mk.length && v.k !== 'free') H += '<details><summary>Relief that does not help a normal import (' + mk.length + ')</summary><div>' + ul(mk, 1) + '</div></details>';
-    if (cl.length && v.k !== 'free') H += '<details><summary>Relief that has ended (' + cl.length + ')</summary><div>' + ul(cl, 1) + '</div></details>';
+    if (cl.length && v.k !== 'free') H += '<details><summary>Relief that has ended, or ends before your goods land (' + cl.length + ')</summary><div>' + ul(cl, 1) + '</div></details>';
     H += '</div>';
     if (need) H += '<div class="sec"><h3>Papers to hold before you ship</h3><ul>' + (p.peso ? PAP.other : PAP[o.sc] || PAP.other).map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
     H += '<div class="sec"><h3>Where this comes from</h3><p>' + link(o.u, o.t) + '<br>' + E(o.m) + ', ' + E(o.so) + (o.d ? ' of ' + E(o.d) : '') + '. Checked on ' + E(UPD) + '. ' + (SL[o.id] ? '<a href="/bis/' + SL[o.id] + '">Everything under this order</a>' : '') + '</p>' + (how ? '<p style="margin-top:8px">' + how + '</p>' : '') +
@@ -112,7 +113,7 @@
     var k = 'none', rows, o;
     if (p) {
       o = O[p.o]; var v = headline(o, p, verdict(p, A, ld), t); k = v.c; h = v.h;
-      rows = [['Product', p.n], ['HSN code', c ? fmt(c) + (TM[c] ? ', ' + TM[c][1] : '') : p.h.slice(0, 6).map(function (x) { return fmt(x[0]); }).join(', ')], ['Goods land on', ld], ['What it means', v.w], ['This is your answer if', 'you can say yes to: ' + p.q], ['Indian Standard', p.is], ['Kind of BIS', SCH[o.sc] || o.sc], ['Order', o.t + ', ' + o.so + (o.d ? ' of ' + o.d : '')], ['Relief open today', o.ex.filter(function (e) { return e.s === 'open'; }).map(function (e) { return e.t; }).slice(0, 3).join(' ') || 'None found for an ordinary importer'], ['Official source', o.u]];
+      rows = [['Product', p.n], ['HSN code', c ? fmt(c) + (TM[c] ? ', ' + TM[c][1] : '') : p.h.slice(0, 6).map(function (x) { return fmt(x[0]); }).join(', ')], ['Goods land on', ld], ['What it means', v.w], ['This is your answer if', 'you can say yes to: ' + p.q], ['Indian Standard', p.is], ['Kind of BIS', SCH[o.sc] || o.sc], ['Order', o.t + ', ' + o.so + (o.d ? ' of ' + o.d : '')], ['Relief open today', o.ex.filter(function (e) { return e.s === 'open' && !(e.to && day(e.to) < A); }).map(function (e) { return e.t; }).slice(0, 3).join(' ') || 'None found for an ordinary importer'], ['Official source', o.u]];
       if (v.k === 'need' || v.k === 'from' || v.k === 'court') rows.push(['Papers to hold', (p.peso ? PAP.other : PAP[o.sc] || PAP.other).join('. ') + '.']);
     } else rows = [['You looked up', c ? fmt(c) + (TM[c] ? ', ' + TM[c][1] : '') : S.q], ['Goods land on', ld], ['What it means', w]];
     rows.push(['Checked on', UPD]);
@@ -187,6 +188,7 @@
   function go() { $('bz-out').scrollIntoView({ block: 'start' }); }
   function toAns() { if (window.innerWidth < 961) { var a = $('bz-out').querySelector('.ans'); if (a) a.scrollIntoView({ block: 'start' }); } }
 
+  window.addEventListener('beforeprint', function () { var x = document.querySelector('.yam-ph .t'); if (x) x.textContent = 'BIS Checker by HSN'; });
   $('bz-f').addEventListener('submit', function (e) { e.preventDefault(); if (!P.length) return; run($('bz-q').value); go(); });
   ['bz-d', 'bz-t'].forEach(function (i) { $(i).addEventListener('change', function () { if (P.length && (S.q || S.code || S.title)) render(); }); });
   root.addEventListener('click', click); document.addEventListener('click', function (e) { var b = e.target.closest('[data-g]'); if (b && P.length) { e.preventDefault(); group(b.getAttribute('data-g')); go(); } });
@@ -214,7 +216,7 @@
     var u = new URLSearchParams(location.search), h = u.get('hsn') || u.get('q'), id = u.get('p');
     if (/^\d{4}-\d\d-\d\d$/.test(u.get('date') || '') && u.get('date') >= iso) { $('bz-d').value = u.get('date'); spell(); }
     if (/^(aa|sez|rnd)$/.test(u.get('who') || '')) $('bz-t').value = u.get('who');
-    if (h) { $('bz-q').value = /^\d+$/.test(h) ? fmt(h) : h; run(h); if (id && P.some(function (p) { return p.id === id; })) { S.id = id; render(); } }
+    if (h) { $('bz-q').value = /^\d+$/.test(h) ? fmt(h) : h; run(h); if (u.get('hsn') || u.get('q')) setTimeout(go, 60); if (id && P.some(function (p) { return p.id === id; })) { S.id = id; render(); } }
     else if (u.get('group')) group(u.get('group'));
     else if ($('bz-q').value) run($('bz-q').value);
     root.setAttribute('data-ready', '1');
