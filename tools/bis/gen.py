@@ -161,7 +161,7 @@ b=f'''<div id="bz-root"><section class="hero"><div class="w">
 <h1>Does your import need BIS? <span>Check by HSN.</span></h1>
 <p class="sub">Type the HSN code or the product. See if BIS is needed on the day your goods land, which order says so, what is exempt and which papers to hold.</p>
 <form id="bz-f"><div><label for="bz-q">HSN code or product</label><input id="bz-q" autocomplete="off" enterkeyhint="search" placeholder="8471 30 10 or laptop"></div>
-<div><label for="bz-d">Goods land in India on</label><input id="bz-d" type="date"></div>
+<div><label for="bz-d">Goods land in India on <span id="bz-dl"></span></label><input id="bz-d" type="date"></div>
 <div><label for="bz-t">Who is importing</label><select id="bz-t"><option value="any">Trader or company in India</option><option value="aa">Advance Authorisation or EOU</option><option value="sez">SEZ unit or developer</option><option value="rnd">Manufacturer, for R&amp;D samples</option></select></div>
 <button class="go" type="submit">Check BIS</button></form>
 <div class="ex"><span>Try:</span>{ex}</div></div></section>

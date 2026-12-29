@@ -15,6 +15,8 @@
   function low(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
   var n0 = new Date(), iso = n0.getFullYear() + '-' + ('0' + (n0.getMonth() + 1)).slice(-2) + '-' + ('0' + n0.getDate()).slice(-2);
   $('bz-d').value = iso; $('bz-d').min = iso;
+  function spell() { $('bz-dl').textContent = dm($('bz-d').value || iso); } // the box shows the date the browser's way, so spell it day first
+  spell(); $('bz-d').addEventListener('change', spell);
 
   /* other permissions that often travel with a code: not BIS */
   var OTH = [[/^8471(30|41|49|50)/, 'dgft-it-hardware-import', 'Laptops, tablets, all-in-one PCs, small computers and servers also need a DGFT import authorisation'], [/^85(17|18|25|26|27|28)|^8471|^9503|^91/, 'wpc-eta', 'Anything with Wi-Fi, Bluetooth or another radio part needs a WPC equipment approval'], [/^8517/, 'tec-mtcte', 'Telecom equipment may need a TEC certificate'], [/^8541(42|43)/, 'almm-solar', 'Solar projects may accept only models on the Government’s approved list (ALMM)'], [/^(8471|8517|8528|8415|8418|8450|8443|8525|8527|8516|8508|8509)/, 'epr-ewaste', 'Importers of listed electrical goods register as producers under the e-waste rules'], [/^(8471|8517|8528|8443|8525)/, 'dgft-used-electronics', 'Used or refurbished units also need a DGFT authorisation']];
@@ -150,7 +152,7 @@
       else if (S.near) { h = 'No exact match'; w = 'We found no listed product with all your words, so there is no answer to give yet. If one of the products in the list is yours, open it. If not, choose “None of these” or look up the HSN code.'; }
       else if (!live.length) { h = 'No BIS order in force' + (c ? ' on this code' : ' for this'); w = (one ? 'There was an order for ' + low(rows[0].p.n) + ', and it was withdrawn.' : 'The orders for the listed products were withdrawn.') + ' We found no other BIS order that names this code or these goods. That is our search result, not an exemption issued by the Government.'; }
       else if (one) { h = 'It depends: ' + low(rows[0].p.q); w = 'If yes, ' + (rows[0].v.k === 'need' ? (rows[0].p.peso ? 'it needs PESO approval' : 'it needs BIS') : 'an order applies, with a date') + ' and the full answer is one tap away.' + ' If not, we hold no BIS order for your goods' + (c ? ' on this code' : '') + '.'; }
-      else { h = 'It depends on what your product is'; w = (c ? 'This code is shared by different goods. ' : '') + sum.charAt(0).toUpperCase() + sum.slice(1) + '. ' + (toy ? 'A toy must meet every part that fits it, not only one. ' : '') + 'Pick yours for the full answer. ' + (c ? 'If yours is not in the list, we hold no BIS order for it on this code.' : 'If yours is not in the list, look it up by HSN code too.'); }
+      else { h = c && !tp && rows.every(function (r) { return r.v.k === 'need' && !r.p.peso; }) ? (rows.length === 2 ? 'Both listed products on this code need BIS' : 'All ' + rows.length + ' listed products on this code need BIS') : 'It depends on what your product is'; w = (c ? 'This code is shared by different goods. ' : '') + sum.charAt(0).toUpperCase() + sum.slice(1) + '. ' + (toy ? 'A toy must meet every part that fits it, not only one. ' : '') + 'Pick yours for the full answer. ' + (c ? 'If yours is not in the list, we hold no BIS order for it on this code.' : 'If yours is not in the list, look it up by HSN code too.'); }
       main = '<div class="res"><article class="ans none"><h2>' + E(h) + '</h2><p class="why">' + E(w) + '</p>' + (one && !S.near && !(tp && !c) ? '<div class="r"><button type="button" class="go2" data-id="' + E(rows[0].p.id) + '">' + (live.length ? 'Yes, show the answer' : 'Show the withdrawn order') + '</button><button type="button" data-none="1">No, something else</button></div>' : '') + '</article>' + topicBox(tp) + others(c) + acts(c) + '</div>';
       sheet(null, A, ld, t, c, h, w + (tp ? ' ' + tp.b : ''));
     }
@@ -210,7 +212,7 @@
     P = a[0].products; UPD = a[0].updated; SL = a[0].slugs; NB = a[0].bis_orders; a[0].orders.forEach(function (o) { O[o.id] = o; });
     T = a[1].rows; TP = a[1].paths; T.forEach(function (r) { TM[r[0]] = r; });
     var u = new URLSearchParams(location.search), h = u.get('hsn') || u.get('q'), id = u.get('p');
-    if (/^\d{4}-\d\d-\d\d$/.test(u.get('date') || '') && u.get('date') >= iso) $('bz-d').value = u.get('date');
+    if (/^\d{4}-\d\d-\d\d$/.test(u.get('date') || '') && u.get('date') >= iso) { $('bz-d').value = u.get('date'); spell(); }
     if (/^(aa|sez|rnd)$/.test(u.get('who') || '')) $('bz-t').value = u.get('who');
     if (h) { $('bz-q').value = /^\d+$/.test(h) ? fmt(h) : h; run(h); if (id && P.some(function (p) { return p.id === id; })) { S.id = id; render(); } }
     else if (u.get('group')) group(u.get('group'));
