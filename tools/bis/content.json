@@ -1,0 +1,373 @@
+{
+ "faq": [
+  {
+   "q": "Can I, the importer, get the BIS licence for my foreign supplier?",
+   "a": "No. Only the factory can hold it. The foreign maker applies under FMCS (ISI mark) or CRS (electronics) and names an Indian representative. An importer related to the maker can be that representative.",
+   "ref": "BIS FMCS FAQ 5, 6, 17",
+   "url": "http://bis.gov.in/fmcs/fmcs-faqs?lang=en"
+  },
+  {
+   "q": "My supplier has applied for BIS. Can I ship now?",
+   "a": "No. The law needs the mark under a valid licence. An application counts only where an order says so, and those clauses are for manufacturers, mainly for R&D pieces or old stock.",
+   "ref": "BIS Act s.17(1)(a)",
+   "url": "https://indiacode.gov.in/server/api/core/bitstreams/32853fb9-ece4-4adc-ad66-5cc4d6f805f0/content"
+  },
+  {
+   "q": "Does the HSN code decide whether BIS applies?",
+   "a": "No. The order and the Indian Standard decide. A code can hold both covered and uncovered goods, and some orders print no codes. Use the code to find the order, then read the scope.",
+   "ref": "MeitY FAQ 78; BIS guidance para 10.2",
+   "url": "https://www.meity.gov.in/static/uploads/2026/10/94c3c044a1fd837e373fd6064ccf53f5.pdf"
+  },
+  {
+   "q": "I am importing only 5 pieces as samples. Do I need BIS?",
+   "a": "If the product is listed, yes, unless the order has a sample or R&D clause you qualify for. Most R&D clauses are for manufacturers with a BIS licence or application, up to 200 pieces a year, not for sale.",
+   "ref": "S.O. 774(E) as example",
+   "url": "https://www.bis.gov.in/wp-content/uploads/2026/02/Furniture-Quality-Control-Amendment-Order-2026.pdf"
+  },
+  {
+   "q": "Can a trader use the 200-piece R&D exemption?",
+   "a": "No. It is written for a manufacturer that has a BIS licence or has applied for one. The pieces cannot be sold and must be scrapped.",
+   "ref": "S.O. 774(E)",
+   "url": "https://www.bis.gov.in/wp-content/uploads/2026/02/Furniture-Quality-Control-Amendment-Order-2026.pdf"
+  },
+  {
+   "q": "Is BIS needed for goods I will use myself?",
+   "a": "If the item is listed, yes. Section 17 bars import without the mark by any person and gives no own-use exception. For electronics, MeitY can issue a personal-use letter on request.",
+   "ref": "BIS Act s.17; MeitY exemption form",
+   "url": "https://indiacode.gov.in/server/api/core/bitstreams/32853fb9-ece4-4adc-ad66-5cc4d6f805f0/content"
+  },
+  {
+   "q": "Are gifts and personal parcels exempt?",
+   "a": "Not in general. The import policy notes exempt only duty-free gifts to registered charitable, religious or educational bodies. For electronics, ask MeitY for a personal-use letter first.",
+   "ref": "ITC(HS) General Note 2(A)",
+   "url": "https://content.dgft.gov.in/Website/General_Notes_regarding_Import_Policy_20225_updated.pdf"
+  },
+  {
+   "q": "Do spare parts need BIS?",
+   "a": "Look at the part itself. If the part is listed, yes. Electronics: finished goods are covered, not parts, unless the part is listed, like a battery or adapter. A few orders give limited spare-part relief.",
+   "ref": "MeitY FAQ 17; BIS Scheme X FAQ 32",
+   "url": "https://www.meity.gov.in/static/uploads/2026/10/94c3c044a1fd837e373fd6064ccf53f5.pdf"
+  },
+  {
+   "q": "Do second-hand goods need BIS?",
+   "a": "If the product is under an order, being used does not free it. Used electronics on MeitY's list need BIS registration and also a DGFT import authorisation. Unregistered ones are prohibited.",
+   "ref": "FTP para 2.31; General Note 2(C)",
+   "url": "https://content.dgft.gov.in/Website/Chapter_2_Revised_FTP_v1.2.2.pdf"
+  },
+  {
+   "q": "My goods sailed before the order started. Am I safe?",
+   "a": "Only if the order, its amendment or a special order says so. DPIIT told Customs that goods landing on or after the date must comply. MeitY also goes by landing date. Check for a shipment or purchase-order clause and its last date.",
+   "ref": "DPIIT letter 19/03/2025; MeitY FAQ 1",
+   "url": "https://www.phdcci.in/wp-content/uploads/2025/03/Letter-dated-19.03.2025.pdf"
+  },
+  {
+   "q": "Is the February 2026 relief for goods shipped or ordered earlier still open?",
+   "a": "No, by our count. S.O. 775(E) and 776(E) gave 180 days from each order's start date. The latest start date was 01/10/2025, so the last window closed on 30/03/2026.",
+   "ref": "S.O. 775(E), 776(E)",
+   "url": "https://www.bis.gov.in/wp-content/uploads/2026/03/Goods-Articles-Exemption-Order-against-Import-Order.pdf"
+  },
+  {
+   "q": "Does the extra time for micro and small units help an importer?",
+   "a": "DPIIT says no. For imports, count the date for large and medium enterprises. One High Court order in 2025 helped a small importer of sanitary goods, but the case was sent back and is not a safe basis.",
+   "ref": "DPIIT letter 19/03/2025 para 2(c)",
+   "url": "https://www.phdcci.in/wp-content/uploads/2025/03/Letter-dated-19.03.2025.pdf"
+  },
+  {
+   "q": "I have an Advance Authorisation. Can I skip BIS on inputs?",
+   "a": "Yes, if DGFT has endorsed the QCO exemption on it, the order's ministry is in Appendix 2Y, and you export physically under the same authorisation. Leftovers can never be sold in India.",
+   "ref": "FTP para 2.03(A)(i)",
+   "url": "https://content.dgft.gov.in/Website/Chapter_2_Revised_FTP_v1.2.2.pdf"
+  },
+  {
+   "q": "Which ministries' orders can be relaxed for exporters?",
+   "a": "Six: Steel, DPIIT, Textiles, Mines, Chemicals and Petrochemicals, Heavy Industries. MeitY electronics is not on the list.",
+   "ref": "Appendix 2Y",
+   "url": "https://content.dgft.gov.in/Website/dgftprod/36b40095-45af-4d6b-b6aa-fde69e655445/Updated%20Appendix%202Y%20as%20on%2015.03.2025%20for%20updation%20on%20the%20website.pdf"
+  },
+  {
+   "q": "Does DFIA give BIS exemption?",
+   "a": "No. The policy says goods under DFIA cannot come in without meeting the QCO.",
+   "ref": "FTP para 2.03(A)(i)(h)",
+   "url": "https://content.dgft.gov.in/Website/Chapter_2_Revised_FTP_v1.2.2.pdf"
+  },
+  {
+   "q": "Do SEZ units need BIS on imports?",
+   "a": "Not since June 2026 for goods used in the zone for authorised operations, machinery and spares included. BIS applies when the goods, or products made from them, go to the domestic market.",
+   "ref": "DGFT Notification 20/2026-27",
+   "url": "https://egazette.gov.in/WriteReadData/2026/273230.pdf"
+  },
+  {
+   "q": "Can I import uncertified goods only to re-export them?",
+   "a": "Do not assume so. Many export exemptions cover only goods made in India, and trade policy does not allow bonding of prohibited goods for export. Use an SEZ, or get written approval first.",
+   "ref": "FTP para 2.46",
+   "url": "https://content.dgft.gov.in/Website/Chapter_2_Revised_FTP_v1.2.2.pdf"
+  },
+  {
+   "q": "What happens if goods arrive without BIS?",
+   "a": "Customs can confiscate them. The usual order is re-export with a fine and penalty; scrap or destruction is the other end. In one Nhava Sheva case in February 2026 boots worth Rs 25.37 lakh drew Rs 50,000 fine and Rs 50,000 penalty.",
+   "ref": "JNCH Order 1599(L)/2025-26",
+   "url": "https://jawaharcustoms.gov.in/pdf/OIO-2026/ADC/OIO Capapie Sports.pdf"
+  },
+  {
+   "q": "Can the goods be marked or certified after they land?",
+   "a": "Do not count on it. The licence belongs to the factory and covers marking done there. In the Nhava Sheva case Customs refused home clearance of uncertified goods and allowed only re-export.",
+   "ref": "JNCH Order 1599(L)/2025-26",
+   "url": "https://jawaharcustoms.gov.in/pdf/OIO-2026/ADC/OIO Capapie Sports.pdf"
+  },
+  {
+   "q": "What is the punishment under the BIS Act?",
+   "a": "Up to two years in prison, or a fine from Rs 2 lakh (Rs 5 lakh for a repeat) up to ten times the value of the goods, or both. Company officers in charge are liable too. The Jan Vishwas Act 2026 did not change this.",
+   "ref": "BIS Act s.29(3), 30",
+   "url": "https://indiacode.gov.in/server/api/core/bitstreams/32853fb9-ece4-4adc-ad66-5cc4d6f805f0/content"
+  },
+  {
+   "q": "How do I check a BIS licence?",
+   "a": "ISI: enter the CM/L number in the BIS Care app or on Manakonline. Electronics: check the R-number at crsbis.in. Match factory address, standard, your exact model and today's status, not just the end date.",
+   "ref": "CBIC Instruction 06/2023, Annexure 1",
+   "url": "https://www.bis.gov.in/fmcs/licensees/?lang=en"
+  },
+  {
+   "q": "The licence is valid till 2030. Is that enough?",
+   "a": "No. Since February 2026 licences run up to five years, but the fee is due yearly. If it is missed, the licence is suspended for 90 days and then cancelled. Check the live status.",
+   "ref": "BIS Amendment Regulations 2026, reg. 8",
+   "url": "https://www.bis.gov.in/wp-content/uploads/2026/03/Gazette-Notification-1.pdf"
+  },
+  {
+   "q": "What must be printed on ISI-marked goods?",
+   "a": "The ISI mark, the IS number, the CM/L licence number, the maker's address, variety, batch or date, and a pointer to the BIS website. If it cannot go on goods or pack, it goes on the test certificate.",
+   "ref": "Scheme I para 6",
+   "url": "https://bis.gov.in/wp-content/uploads/2019/03/BIS_CA_12032019.pdf"
+  },
+  {
+   "q": "How long does a foreign factory need to get BIS?",
+   "a": "BIS aims at 180 days if the factory acts on time. In December 2026, 2,807 foreign applications were pending, so plan six months or more.",
+   "ref": "Lok Sabha Q.594, 23/12/2026",
+   "url": "https://sansad.in/getFile/lsapps/loksabhaquestions/annex/189/AU594_muJwVu.pdf?source=lsapps"
+  },
+  {
+   "q": "What does FMCS cost?",
+   "a": "BIS fees are small: Rs 1,000 to apply, Rs 1,000 a year, Rs 7,000 per visit day. The real cost is officers' travel, lab tests, the yearly minimum marking fee and a USD 10,000 bank guarantee.",
+   "ref": "BIS FMCS fee list",
+   "url": "https://bis.gov.in/wp-content/uploads/2021/06/LIST-OF-FEE-3.pdf"
+  },
+  {
+   "q": "Are IEC, CE or UL test reports accepted?",
+   "a": "No. BIS takes only reports to the Indian Standard from BIS or BIS-recognised labs.",
+   "ref": "BIS FMCS FAQ 10; MeitY FAQ 3",
+   "url": "http://bis.gov.in/fmcs/fmcs-faqs?lang=en"
+  },
+  {
+   "q": "Can BIS give me an exemption?",
+   "a": "No. Only the ministry that issued the order can. BIS can tell you whether your product falls inside the Indian Standard.",
+   "ref": "BIS guidance paras 8, 10",
+   "url": "https://www.bis.gov.in/wp-content/uploads/2021/07/Guidance-document-on-QCOs-Revised-1.pdf"
+  },
+  {
+   "q": "How do I get it in writing that my product is not covered?",
+   "a": "Ask BIS whether it is inside the standard, and the ministry whether the order applies. Send photos, specification and a comparison with the standard before shipping. Heavy Industries has a set form and committee for electrical equipment.",
+   "ref": "BIS guidance para 10; MHI SOP",
+   "url": "https://www.bis.gov.in/wp-content/uploads/2021/07/Guidance-document-on-QCOs-Revised-1.pdf"
+  },
+  {
+   "q": "Do I still need a Steel Ministry NOC for steel outside the QCO?",
+   "a": "No. That ended on 20/11/2025. Generate the SIMS number directly. Covered grades still need a licensed mill or an exemption from the committee.",
+   "ref": "Ministry of Steel order 20/11/2025",
+   "url": "https://steel.gov.in/sites/default/files/2025-11/Revocation%20of%20NOC%20for%20import%20of%20steel%20not%20covered%20under%20QCO%20dated%2020.11.2025.pdf"
+  },
+  {
+   "q": "Does machinery need BIS?",
+   "a": "The general machinery safety order was withdrawn in January 2026 before it started. But single items such as switchgear, three-phase motors, fans or cables have their own orders, so check each one.",
+   "ref": "S.O. 239(E)",
+   "url": "https://heavyindustries.gov.in/sites/default/files/2026-01/withdrawal_of_the_machinery_and_electrical_equipment_safety_omnibus_technical_regulation_order_2024.pdf"
+  },
+  {
+   "q": "How do I import a large server or special equipment without BIS registration?",
+   "a": "If fewer than 100 units of the model come to India in the year and it is three-phase, above 16 A, larger than 1.5 x 0.8 m or over 80 kg, apply to MeitY on ICEGATE. The letter is free and lasts till 31 December.",
+   "ref": "S.O. 1246(E); MeitY FAQ",
+   "url": "https://www.meity.gov.in/static/uploads/2026/10/ad9fe27a7c43ac7324909a2584be8ba6.pdf"
+  },
+  {
+   "q": "What is the Transition Facilitation Order?",
+   "a": "A DPIIT permission, open till 25/06/2028, that lets an Indian company buy goods under ten orders from factories holding the simpler Scheme II registration. It suits companies building supply in India, or with three clean years of compliance.",
+   "ref": "S.O. 3417(E)",
+   "url": "https://www.bis.gov.in/wp-content/uploads/2026/06/Notification-of-Transition-Facilitation-Quality-Control-Order-2026.pdf"
+  },
+  {
+   "q": "Is hallmarking needed to import gold jewellery?",
+   "a": "It can be imported unmarked, but a registered jeweller must have it tested and hallmarked in India before sale in listed districts. Pieces under 2 g, bullion and some others are exempt. Silver hallmarking is voluntary.",
+   "ref": "BIS jewellers' FAQ 9, 20",
+   "url": "https://www.bis.gov.in/hallmarking-jewellers?lang=en"
+  },
+  {
+   "q": "Is polyester yarn free of BIS after November 2025?",
+   "a": "Do not count on it. The Gujarat High Court put that withdrawal on hold on 04/05/2026 and customs was told to ask for BIS again on FDY, POY and industrial yarn. We found nothing that lifts the hold, so treat BIS as needed until customs confirms otherwise in writing. In June 2026 the court held that goods shipped in the free months could not be stopped.",
+   "ref": "Law firm report on the court orders, June 2026",
+   "url": "https://www.mondaq.com/india/trials-appeals-compensation/1799594/tpm-consultants-june-2026-from-the-court-room"
+  }
+ ],
+ "examples": [
+  [
+   "Laptop",
+   "84713010"
+  ],
+  [
+   "Aluminium sheet",
+   "76061190"
+  ],
+  [
+   "Stainless steel sheet",
+   "72193320"
+  ],
+  [
+   "Toys",
+   "toys"
+  ],
+  [
+   "Polyethylene",
+   "39011090"
+  ],
+  [
+   "Robot arm",
+   "robot arm"
+  ],
+  [
+   "Office chair",
+   "office chair"
+  ],
+  [
+   "Servo motor",
+   "servo motor"
+  ],
+  [
+   "Coffee maker",
+   "coffee maker"
+  ]
+ ],
+ "legend": [
+  [
+   "need",
+   "BIS needed",
+   "The goods must carry the BIS mark, under the factory’s licence, on the day they land."
+  ],
+  [
+   "from",
+   "Needed from a date",
+   "The order is printed and has a start date. Goods that land on or after it need BIS."
+  ],
+  [
+   "pause",
+   "Paused or put off",
+   "The Government has switched the rule off for now. We show the day it comes back."
+  ],
+  [
+   "free",
+   "Order withdrawn",
+   "There was an order and it was cancelled. We show the withdrawal, in case the port still asks."
+  ],
+  [
+   "court",
+   "Before the court",
+   "The order is in a court case. Treat BIS as needed until customs says otherwise in writing."
+  ],
+  [
+   "none",
+   "No BIS order found",
+   "We hold no order for the goods. This is a search result, not an exemption from the Government."
+  ]
+ ],
+ "relief": [
+  [
+   "Advance Authorisation",
+   "Exporter holding one, for inputs that go into physical exports",
+   "DGFT must write the BIS exemption on the authorisation. Only for orders of six ministries: Steel, DPIIT, Textiles, Mines, Chemicals and Petrochemicals, and Heavy Industries. Never for sale in India."
+  ],
+  [
+   "Export oriented unit",
+   "The unit itself, for its export production",
+   "Same six ministries. Neither the inputs nor goods made from them may be sold in India."
+  ],
+  [
+   "SEZ unit or developer",
+   "Any permitted goods for work inside the zone, machinery and spares included",
+   "Since 02/06/2026. BIS applies when goods leave for the Indian market."
+  ],
+  [
+   "R&D samples",
+   "Usually a manufacturer with a BIS licence or an application, not a trader",
+   "Often 200 pieces a year, but each order has its own number. Not for sale, scrapped after use, yearly record kept."
+  ],
+  [
+   "Large or special electronics",
+   "Anyone with the brand owner’s authorisation",
+   "Fewer than 100 units a year in India, and three phase, above 16 A, over 1.5 m × 0.8 m or over 80 kg. A MeitY letter is needed before import."
+  ],
+  [
+   "Goods already ordered or shipped",
+   "Only where the order gives a cut-off date",
+   "The general relief of February 2026 has ended. Furniture ordered by 12/08/2026 is free only if it was shipped by 30/11/2026 and its bill of entry is dated by 31/12/2026."
+  ],
+  [
+   "Small and micro makers",
+   "Factories in India",
+   "Does not help an import. Use the date given for large companies."
+  ],
+  [
+   "Personal use, gifts, samples",
+   "No general relief",
+   "For electronics, MeitY can give a personal use letter on request. Otherwise a listed product needs BIS, even one piece."
+  ],
+  [
+   "DFIA, high-sea sale, bonded warehouse",
+   "No relief",
+   "The trade policy bars DFIA imports without BIS. We found no text that frees high-sea or bonded goods."
+  ]
+ ],
+ "how": [
+  [
+   "ISI mark (Scheme I)",
+   "BIS visits the factory and tests samples. One licence for each standard at each factory. Most goods use this one."
+  ],
+  [
+   "Registration (Scheme II)",
+   "For electronics and solar. A test report from a recognised Indian lab, no factory visit. The label shows an R-number."
+  ],
+  [
+   "Time",
+   "BIS aims at 180 days for foreign factories. 2,807 foreign applications were pending in December 2026, so plan for six months or more."
+  ],
+  [
+   "Check it yourself",
+   "Enter the CM/L number in the BIS Care app, or the R-number at crsbis.in. Match the factory, standard, model and today’s status."
+  ]
+ ],
+ "next": [
+  [
+   "Import Duty Calculator",
+   "/customs-duty-calculator",
+   "Duty, IGST and landed value for the same HSN code"
+  ],
+  [
+   "HSN Code Finder",
+   "/hsn-code-finder",
+   "Not sure of the code? Describe the product"
+  ],
+  [
+   "Notifications Library",
+   "/trade-notifications?q=BIS",
+   "BIS, DGFT and customs notices, searchable"
+  ],
+  [
+   "Guide: BIS for imports",
+   "/guides/bis-certification-for-imports",
+   "The two routes and what customs asks for"
+  ]
+ ],
+ "calendar_extra": [
+  [
+   "31/12/2026",
+   "Relief ends",
+   "pause",
+   "<a href=\"/bis/furniture\">Furniture</a> ordered by 12/08/2026 and shipped by 30/11/2026"
+  ]
+ ]
+}

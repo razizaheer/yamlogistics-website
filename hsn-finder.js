@@ -203,6 +203,7 @@
   }
   var PRE = [], TAG = {};
   var UN = { kg: 'kg', kgs: 'kg', u: 'pieces', nos: 'pieces', m2: 'sq. metres', m: 'metres', m3: 'cubic metres', pa: 'pairs', l: 'litres', 'c/k': 'carats' };
+  var EN = (document.documentElement.lang || 'en').slice(0, 2) === 'en'; // the BIS checker is in English only
   function card(i) {
     var x = D.rows[i], common = TAG[i], path = x[2] >= 0 ? D.paths[x[2]] : '', ch = x[0].slice(0, 2), b = [];
     if (x[4]) b.push('<span>Basic duty <span data-notr>' + h(x[4]) + '</span></span>');
@@ -212,7 +213,7 @@
     return '<div class="hf-it' + (common ? ' hf-c' : '') + '">' + (common ? '<div class="hf-tag">Commonly used for this product</div>' : '') + '<div class="hf-top"><span class="hf-code">' + fc(x[0]) + '</span><span class="hf-d" data-notr>' + h(x[1]) + '</span></div>' +
       '<div class="hf-p">Chapter ' + ch + ' · <span>' + h(CH[ch] || '') + '</span>' + (path ? '<span data-notr> › ' + h(path.slice(0, 220)) + '</span>' : '') + '</div>' +
       '<div class="hf-b">' + b.join('') + '</div>' +
-      '<div class="hf-a"><a href="customs-duty-calculator.html#hs=' + x[0] + '">Import duty on this code →</a><a href="export-benefit-finder.html#hs=' + x[0] + '">Export benefits →</a><button data-copy="' + x[0] + '">Copy code</button></div></div>';
+      '<div class="hf-a"><a href="customs-duty-calculator.html#hs=' + x[0] + '">Import duty on this code →</a><a href="export-benefit-finder.html#hs=' + x[0] + '">Export benefits →</a>' + (EN ? '<a href="/bis-checker?hsn=' + x[0] + '">Is BIS needed? →</a>' : '') + '<button data-copy="' + x[0] + '">Copy code</button></div></div>';
   }
   function render() {
     if (!D) return;
