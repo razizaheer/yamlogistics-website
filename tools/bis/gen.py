@@ -78,6 +78,10 @@ DISC=f'''<section class="band disc"><div class="w"><h2 id="disclaimer">Important
 CTA=f'<section class="cta"><div class="w"><b>Not sure if your goods are covered? Ask a licensed customs broker before you order.</b><a class="btn" href="{WA}">WhatsApp our customs team</a></div></section>'
 KN={'export':'Export goods','shipped_before':'Already shipped','po_before':'Already ordered','old_stock':'Old stock','rnd':'R&D','oem_input':'Input or part','msme_micro':'Micro maker','msme_small':'Small maker','quantity':'Size or quantity','purpose':'By purpose','other':'Other relief'}
 SCH={'I':'ISI mark licence (Scheme I)','II':'Registration (Scheme II)','X':'Machinery licence (Scheme X)','other':'Not a BIS licence'}
+def low(l,n=1):  # label inside a sentence: keep PESO, AERB; several goods under a withdrawn order
+    if l=='Order withdrawn' and n>1: return 'withdrawn'
+    return l if l[:2].isupper() else l[0].lower()+l[1:]
+cnt=lambda n: f'{n} product'+('' if n==1 else 's')
 GR=[('C','Electrical goods and appliances'),('E','Electronics, batteries and solar'),('A','Steel and other metals'),('B','Aluminium, copper, hardware and fasteners'),('D','Toys, footwear, furniture, tyres, helmets'),('K','Glass, wood, cement and gas items'),('F','Chemicals, textiles, food and feed'),('M','Machinery (order withdrawn in January 2026)')]
 PO=collections.OrderedDict()
 for p in P: PO.setdefault(p['o'],[]).append(p)
@@ -115,7 +119,7 @@ for oid,ps in PO.items():
     b+=f'''</div></div></section>
 <section class="band"><div class="w"><h2>The order and its history</h2><div class="sec"><p>{link(o['u'],o['t'])}<br>{e(o['m'])}, {e(o['so'])}{' of '+o['d'] if o['d'] else ''}. {e(SCH.get(o['sc'],''))}.</p>{'<p style="margin-top:12px">'+e(o['ch'])+'</p>' if o['ch'] else ''}
 {'<div class="tl" style="margin-top:14px">'+''.join(f'<b>{e(a["d"])}</b><span>{link(a["u"],a["so"] or "Change")}: {e(a["e"])}</span>' for a in o['am'])+'</div>' if o['am'] else ''}</div></div></section>'''
-    qa=[(f'Is BIS needed to import {nm[0].lower()+nm[1:] if not nm[:2].isupper() else nm}?',(f'{head}. ' if not mixed else 'It depends on the product: '+', '.join(f'{sum(1 for p in ps if cls(p)[1]==l)} {l[0].lower()+l[1:]}' for l in dict.fromkeys(cls(p)[1] for p in sorted(ps,key=lambda p:RK[cls(p)[0]])))+'. ')+f'Status on {UPD}, under {o["so"]}.')]
+    qa=[(f'Is BIS needed to import {nm[0].lower()+nm[1:] if not nm[:2].isupper() else nm}?',(f'{head}. ' if not mixed else 'It depends on the product: '+', '.join(f'{sum(1 for p in ps if cls(p)[1]==l)} {low(l)}' for l in dict.fromkeys(cls(p)[1] for p in sorted(ps,key=lambda p:RK[cls(p)[0]])))+'. ')+f'Status on {UPD}, under {o["so"]}.')]
     if k in('need','court') and o['sc']=='I': qa.append(('Who has to hold the BIS licence?','The factory that makes the goods, not the importer. A foreign factory applies to BIS under the scheme for foreign manufacturers. Ask for its licence number (CM/L) and check it on the BIS Care app before you pay.'))
     if k!='free' and one: qa.append((f'How do I know my goods are covered?',f'{ps[0]["q"]} If yes, this order applies.'+(' Not covered: '+'; '.join(ps[0]['x'])+'.' if ps[0]['x'] else '')))
     b+='<section class="band yel"><div class="w"><h2>Questions importers ask</h2><div style="margin-top:22px">'+''.join(f'<details open><summary>{e(q)}</summary><div>{e(a)}</div></details>' for q,a in qa)+f'</div><p style="margin-top:26px"><a href="/bis-checker">Check any HSN code</a> · <a href="/bis-hsn-code-list">All BIS orders and HSN chapters</a> · <a href="/customs-duty-calculator">Import duty calculator</a> · <a href="/trade-notifications?q=BIS">BIS notices</a></p></div></section>'+CTA+DISC
@@ -148,9 +152,9 @@ CAL='<div class="cal">'+''.join(f'<div class="{k}" data-until="{d}"><time>{d}</t
 gl=collections.OrderedDict((g,[]) for g,_ in GR)
 for oid,ps in PO.items(): gl[ps[0]['g']].append((oid,ps))
 def summ(ps):
-    c=collections.Counter(cls(p)[1] for p in ps); return '; '.join((f'{n} ' if len(ps)>1 else '')+(l[0].lower()+l[1:] if len(ps)>1 else l) for l,n in sorted(c.items(),key=lambda x:-x[1])[:3])
+    c=collections.Counter(cls(p)[1] for p in ps); return '; '.join((f'{n} ' if len(ps)>1 else '')+(low(l,n) if len(ps)>1 else l) for l,n in sorted(c.items(),key=lambda x:-x[1])[:3])
 b=f'''<section class="hero"><div class="w"><p class="crumb"><a href="/bis-checker">BIS checker</a></p><h1>BIS HSN code list: <span>every order, every chapter</span></h1><p class="sub">{len(P)} products under {NB} BIS orders, matched to the 8 digit HSN codes of the Indian customs tariff and checked on {UPD}. Orders that were withdrawn are kept here too, and marked.</p><a class="btn go" href="/bis-checker">Check one HSN code</a></div></section>
-<section class="band"><div class="w"><h2>By HSN chapter</h2><p class="lead">Open a chapter to see its goods heading by heading.</p><ul class="cols">'''+''.join(f'<li><a href="/bis/chapter-{c}">Chapter {c}: {e(HS["c"].get(c,""))[:90]}</a><small>{len({i for h in CHP[c].values() for i in h})} products</small></li>' for c in CHS)+'</ul></div></section>'
+<section class="band"><div class="w"><h2>By HSN chapter</h2><p class="lead">Open a chapter to see its goods heading by heading.</p><ul class="cols">'''+''.join(f'<li><a href="/bis/chapter-{c}">Chapter {c}: {e(HS["c"].get(c,""))[:90]}</a><small>{cnt(len({i for h in CHP[c].values() for i in h}))}</small></li>' for c in CHS)+'</ul></div></section>'
 b+='<section class="band blu" id="orders"><div class="w"><h2>By order</h2><p class="lead">Each page has the products, codes, dates, exemptions and the official text.</p>'
 for g,n in GR: b+=f'<h3 class="hd4" id="{g.lower()}">{e(n)}</h3><ul class="cols">'+''.join(f'<li><a href="/bis/{SL[i]}">{e(SHORT(O[i]))}</a><small>{e(summ(ps))}</small></li>' for i,ps in sorted(gl[g],key=lambda x:SHORT(O[x[0]]).lower()))+'</ul>'
 b+=f'</div></section><section class="band yel"><div class="w"><h2>What changes next</h2><p class="lead">Dates already printed in an order, or on which a pause runs out.</p>{CAL}</div></section>'+CTA+DISC
