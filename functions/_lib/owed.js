@@ -52,7 +52,7 @@ export function owed(book, ships, docs, today = indiaToday()) {
   const about = (b) => {
     const own = ships.filter((s) => s.id === b.ship || (s.bill && billNo(s.bill) === b.no)).sort((x, y) => (x.date < y.date ? -1 : 1)), s = own[0];
     if (!s) return { service: service(notes.get(b.no)) };
-    return { dir: uniq(own.flatMap((x) => x.dir.split(' & '))).sort().join(' & '), mode: s.mode, from: s.from, to: s.to, shipped: s.date, refs: uniq(own.flatMap((x) => x.refs)), waybills: uniq(own.flatMap((x) => (x.awb.length ? x.awb : [x.bl]))), order: /-\d+$/.test(b.no) };
+    return { dir: uniq(own.flatMap((x) => x.dir.split(' & '))).sort().join(' & '), mode: s.mode, from: s.from, to: s.to, shipped: s.date, refs: uniq(own.flatMap((x) => x.refs)), waybills: uniq(own.flatMap((x) => (x.awb.length ? x.awb : [x.bl]))), order: /-\d+$/.test(b.no) && bills.some((x) => x.no === b.no.split('-')[0]) };
   };
   const rows = bills.filter((b) => b.left > 0).map((b) => ({ no: b.no, date: b.date, cur: b.cur, total: b.total / 100, left: b.left / 100, ...about(b) }));
   if (opening.left > 0) rows.unshift({ no: '', date: book.opened, cur: base, total: cents(book.opening) / 100, left: opening.left / 100, before: true });
