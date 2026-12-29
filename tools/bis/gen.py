@@ -19,7 +19,7 @@ HEADER=T[T.index('</head>'):T.index('<main')]; TAIL=T[T.index('</main>')+7:]
 STYLES='\n'.join(re.findall(r'<style>.*?</style>',T[:T.index('</head>')],re.S))
 ORG=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',T,re.S)[1])['@graph'][0]
 absu=lambda h: re.sub(r'(href|src|value)="(?!https?:|/|#|mailto:|tel:|data:|")([^"]*)"',lambda m:f'{m[1]}="/{"" if m[2]=="./" else m[2]}"',h)
-def page(path,title,desc,crumbs,body,extra=None,scripts='<script src="/bis-page.js?v=1"></script>\n',cls=''):
+def page(path,title,desc,crumbs,body,extra=None,scripts='<script src="/bis-page.js?v=2"></script>\n',cls=''):
     url=SITE+path
     g=[ORG,{"@type":"WebPage","@id":url+"#webpage","url":url,"name":title,"description":desc,"inLanguage":"en","dateModified":ISO,"isPartOf":{"@id":SITE+"#website"},"publisher":{"@id":SITE+"#org"},"breadcrumb":{"@id":url+"#breadcrumb"}},
        {"@type":"BreadcrumbList","@id":url+"#breadcrumb","itemListElement":[{"@type":"ListItem","position":i+1,"name":n,"item":SITE+u} for i,(n,u) in enumerate([('Home','')]+crumbs)]}]+(extra or [])
@@ -44,7 +44,7 @@ def page(path,title,desc,crumbs,body,extra=None,scripts='<script src="/bis-page.
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..900&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 {STYLES}
-<link rel="stylesheet" href="/bis.css?v=1">
+<link rel="stylesheet" href="/bis.css?v=2">
 <script type="application/ld+json">{json.dumps({"@context":"https://schema.org","@graph":g},ensure_ascii=False).replace('</','<\\/')}</script>
 {hd}<main id="app"{f' class="{cls}"' if cls else ''}><div class="bz">
 {strip}{body}
@@ -178,7 +178,7 @@ b=f'''<div id="bz-root"><section class="hero"><div class="w">
 page('bis-checker','BIS Checker by HSN Code: Is BIS Required for Your Import?',f'Free BIS check for imports into India. Type an HSN code or product to see if BIS is needed on your arrival date, with the order, Indian Standard, exemptions and papers. {len(P)} products, checked on {UPD}.',[('Free tools','free-tools'),('BIS checker','bis-checker')],b,
  [{"@type":"WebApplication","@id":SITE+"bis-checker#app","name":"BIS Checker by HSN Code","url":SITE+"bis-checker","applicationCategory":"BusinessApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"publisher":{"@id":SITE+"#org"},"description":"Shows whether BIS certification is needed for goods landing in India on a given day, by HSN code or product, with the order, exemptions and papers."},
   {"@type":"FAQPage","@id":SITE+"bis-checker#faq","mainEntity":[{"@type":"Question","name":x['q'],"acceptedAnswer":{"@type":"Answer","text":x['a']}} for x in faq]}],
- scripts='<script src="/bis-rules.js?v=1"></script>\n<script src="/bis-check.js?v=1"></script>\n<script src="/bis-page.js?v=1"></script>\n',cls='bz-tool')
+ scripts='<script src="/bis-rules.js?v=2"></script>\n<script src="/bis-check.js?v=2"></script>\n<script src="/bis-page.js?v=2"></script>\n',cls='bz-tool')
 # ---------- sitemap: BIS lines only
 sm=open(R+'sitemap.xml').read(); sm=re.sub(r'<url><loc>https://www\.yamlogistics\.com/bis[-/][^<]*</loc>.*?</url>\n?','',sm)
 sm=sm.replace('</urlset>',''.join(f'<url><loc>{SITE}{p}</loc><lastmod>{ISO}</lastmod></url>\n' for p in sorted(PATHS,key=lambda x:(x.count('/'),x)))+'</urlset>'); open(R+'sitemap.xml','w').write(sm)

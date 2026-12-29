@@ -210,7 +210,7 @@
   var now = day(dm(iso)); document.querySelectorAll('[data-until]').forEach(function (x) { if (day(x.getAttribute('data-until')) < now) x.hidden = true; });
 
   function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw u; return r.json(); }); }
-  Promise.all([get('/bis-data.json?v=1'), get('/hsn-data.json?v=2')]).then(function (a) {
+  Promise.all([get('/bis-data.json?v=2'), get('/hsn-data.json?v=2')]).then(function (a) {
     P = a[0].products; UPD = a[0].updated; SL = a[0].slugs; NB = a[0].bis_orders; a[0].orders.forEach(function (o) { O[o.id] = o; });
     T = a[1].rows; TP = a[1].paths; T.forEach(function (r) { TM[r[0]] = r; });
     var u = new URLSearchParams(location.search), h = u.get('hsn') || u.get('q'), id = u.get('p');
